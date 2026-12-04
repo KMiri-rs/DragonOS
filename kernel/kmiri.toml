@@ -1,0 +1,3 @@
+page_table = false
+total_mem_size = 0x8000000
+stack_mem_size = 0x40_0000

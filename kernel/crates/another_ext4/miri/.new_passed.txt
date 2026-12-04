@@ -1,0 +1,7 @@
+jbd2::tests::checksum_helpers_have_stable_golden_values
+jbd2::tests::feature_matrix_rejects_unsafe_formats
+jbd2::tests::header_uses_linux_big_endian_bytes
+jbd2::tests::parses_64bit_revoke_records_safely
+jbd2::tests::parses_v2_superblock_and_detects_checksum_damage
+jbd2::tests::parses_v3_64bit_tags_and_checks_bounds
+jbd2::tests::v3_32bit_tag_rejects_nonzero_high_block_number
