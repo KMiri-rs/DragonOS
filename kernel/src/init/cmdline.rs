@@ -73,6 +73,7 @@ impl KernelCmdlineParamBuilder {
     pub const fn build_early_kv(self) -> Option<KernelCmdlineEarlyKV> {
         if matches!(self.ty, KCmdlineParamType::EarlyKV) {
             Some(KernelCmdlineEarlyKV {
+                _interior: core::cell::UnsafeCell::new(()),
                 name: self.name,
                 value: [0; KernelCmdlineEarlyKV::VALUE_MAX_LEN],
                 index: 0,
@@ -88,6 +89,7 @@ impl KernelCmdlineParamBuilder {
     pub const fn build(self) -> Option<KernelCmdlineParameter> {
         match self.ty {
             KCmdlineParamType::Arg => Some(KernelCmdlineParameter::Arg(KernelCmdlineArg {
+                _interior: core::cell::UnsafeCell::new(()),
                 name: self.name,
                 value: self.default_bool,
                 initialized: false,
@@ -96,6 +98,7 @@ impl KernelCmdlineParamBuilder {
                 default: self.default_bool,
             })),
             KCmdlineParamType::KV => Some(KernelCmdlineParameter::KV(KernelCmdlineKV {
+                _interior: core::cell::UnsafeCell::new(()),
                 name: self.name,
                 value: None,
                 initialized: false,
@@ -178,6 +181,8 @@ impl KernelCmdlineParameter {
 
 #[derive(Debug)]
 pub struct KernelCmdlineArg {
+    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    pub _interior: core::cell::UnsafeCell<()>,
     name: &'static str,
     value: bool,
     initialized: bool,
@@ -198,6 +203,8 @@ impl KernelCmdlineArg {
 }
 
 pub struct KernelCmdlineKV {
+    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    pub _interior: core::cell::UnsafeCell<()>,
     pub name: &'static str,
     pub value: Option<CString>,
     pub initialized: bool,
@@ -207,6 +214,8 @@ pub struct KernelCmdlineKV {
 
 /// 在内存管理初始化之前的KV参数
 pub struct KernelCmdlineEarlyKV {
+    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    pub _interior: core::cell::UnsafeCell<()>,
     pub name: &'static str,
     pub value: [u8; Self::VALUE_MAX_LEN],
     pub index: usize,
@@ -584,3 +593,12 @@ impl KernelCmdlineManager {
         })
     }
 }
+
+// F4 workaround (KMiri probe only).
+unsafe impl Sync for KernelCmdlineArg {}
+
+// F4 workaround (KMiri probe only).
+unsafe impl Sync for KernelCmdlineKV {}
+
+// F4 workaround (KMiri probe only).
+unsafe impl Sync for KernelCmdlineEarlyKV {}

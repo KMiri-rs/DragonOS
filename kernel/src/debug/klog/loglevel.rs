@@ -179,6 +179,7 @@ impl KernelLogLevel {
 /// 示例：loglevel=8 输出DEBUG及以上级别的日志
 #[linkme::distributed_slice(KCMDLINE_PARAM_KV)]
 static LOGLEVEL_PARAM: KernelCmdlineParameter = KernelCmdlineParameter::KV(KernelCmdlineKV {
+    _interior: core::cell::UnsafeCell::new(()),
     name: "loglevel",
     value: None,
     initialized: false,
