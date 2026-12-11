@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 //! 这是一个关于对齐的库，提供了一些对齐的宏和函数、结构体
 
-use core::{alloc::GlobalAlloc, fmt::Debug, ptr::Unique};
+use core::{alloc::GlobalAlloc, fmt::Debug, ptr::NonNull};
 
 use system_error::SystemError;
 
@@ -16,8 +16,12 @@ use crate::{arch::MMArch, mm::MemoryManagementArch, KERNEL_ALLOCATOR};
 ///
 /// `ALIGN`: 对齐要求，必须是2的幂次方,且不为0，否则编译时报错
 pub struct AlignedBox<T, const ALIGN: usize> {
-    inner: Unique<T>,
+    inner: NonNull<T>,
 }
+
+// `core::ptr::Unique` (removed from core) made the box Send/Sync like `T`.
+unsafe impl<T: Send, const ALIGN: usize> Send for AlignedBox<T, ALIGN> {}
+unsafe impl<T: Sync, const ALIGN: usize> Sync for AlignedBox<T, ALIGN> {}
 
 impl<T, const ALIGN: usize> AlignedBox<T, ALIGN> {
     const LAYOUT: core::alloc::Layout = {
@@ -55,14 +59,14 @@ impl<T, const ALIGN: usize> AlignedBox<T, ALIGN> {
             return Err(SystemError::ENOMEM);
         } else {
             return Ok(AlignedBox {
-                inner: unsafe { Unique::new_unchecked(ptr.cast()) },
+                inner: unsafe { NonNull::new_unchecked(ptr.cast()) },
             });
         }
     }
 
     pub unsafe fn new_unchecked(ptr: *mut T) -> Self {
         return AlignedBox {
-            inner: Unique::new_unchecked(ptr),
+            inner: NonNull::new_unchecked(ptr),
         };
     }
 }
