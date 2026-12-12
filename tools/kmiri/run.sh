@@ -1,23 +1,43 @@
 #!/bin/bash
 # tools/kmiri/run.sh [KMIRI_TOML]: DragonOS (x86_64) under KMiri, from the kernel's entry to its
-# init program and back: builds the initramfs with /init (init.c), then interprets the kernel
-# with the machine and user script of kmiri.toml. See README.md.
+# init program and back: builds the root file system with the init program (init.c), then
+# interprets the kernel with the machine and user script of the configuration (default
+# kmiri.toml). The root file system is the initramfs with /init, or, when the configuration has
+# a virtio block device (kmiri-blk.toml), the disk image out/disk.img with /bin/init.
+# See README.md.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 KERNEL=$HERE/../../kernel
 OUT=${OUT:-$HERE/out}
-mkdir -p "$OUT"/root/{dev,proc,sys}
+TOML=${1:-$HERE/kmiri.toml}
+mkdir -p "$OUT"/root/{dev,proc,sys} "$HERE/out"
 gcc -static -nostdlib -fno-stack-protector -fno-pie -no-pie -O1 -o "$OUT/root/init" "$HERE/init.c"
-(cd "$OUT/root" && find . | cpio -o -H newc > ../initram.cpio 2>/dev/null)
-xz --check=crc32 --lzma2=dict=512KiB -kf "$OUT/initram.cpio"
+if grep -q '^\[\[virtio_blk_pci\]\]' "$TOML"; then
+    # FAT32 in an MBR partition, as the native default disk image; the configuration names
+    # the image relative to its own directory.
+    PATH=$PATH:/usr/sbin:/sbin
+    DISK=$HERE/out/disk.img
+    rm -f "$DISK"
+    truncate -s 40M "$DISK"
+    echo 'start=2048, type=c, bootable' | sfdisk -q "$DISK"
+    mformat -i "$DISK@@1M" -F -v DRAGONOS ::
+    mmd -i "$DISK@@1M" ::/bin ::/dev ::/proc ::/sys
+    mcopy -i "$DISK@@1M" "$OUT/root/init" ::/bin/init
+    FEATURES=
+else
+    (cd "$OUT/root" && find . | cpio -o -H newc > ../initram.cpio 2>/dev/null)
+    xz --check=crc32 --lzma2=dict=512KiB -kf "$OUT/initram.cpio"
+    export INITRAM_PATH=$OUT/initram.cpio.xz
+    FEATURES="--features initram"
+fi
 
 cd "$KERNEL"
 # KMiri's debugger log grows by gigabytes on a run of this length.
 ln -sf /dev/null miri_debugger.log
 TARGET=$KERNEL/src/arch/x86_64/x86_64-unknown-none.json
-export INITRAM_PATH=$OUT/initram.cpio.xz DRAGONOS_ACTUAL_BUILD=1
+export DRAGONOS_ACTUAL_BUILD=1
 export MIRI_SYSROOT=${MIRI_SYSROOT:-$OUT/miri-sysroot} CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$OUT/target}
 # Alias checking is off: see README.md.
-export MIRIFLAGS="-Zkmiri-toml=${1:-$HERE/kmiri.toml} -Zmiri-permissive-provenance -Zmiri-disable-stacked-borrows $MIRIFLAGS"
+export MIRIFLAGS="-Zkmiri-toml=$TOML -Zmiri-permissive-provenance -Zmiri-disable-stacked-borrows $MIRIFLAGS"
 [ -d "$MIRI_SYSROOT/lib" ] || cargo -Zjson-target-spec miri setup --target "$TARGET"
-exec cargo miri run -Zjson-target-spec --release --target "$TARGET" --features kmiri --features initram --bin kmiri
+exec cargo miri run -Zjson-target-spec --release --target "$TARGET" --features kmiri $FEATURES --bin kmiri
