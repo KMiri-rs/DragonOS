@@ -7,7 +7,13 @@ edition = "2021"
 
 
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
+
+# The KMiri entry: a binary for `cargo miri run` (KMiri-rs).
+[[bin]]
+name = "kmiri"
+path = "src/kmiri_main.rs"
+required-features = ["kmiri"]
 
 [workspace]
 members = ["crates/*"]
@@ -42,6 +48,9 @@ kstack_protect = []
 
 # initram
 initram = []
+
+# Builds the `kmiri` binary, the entry for running the kernel under KMiri.
+kmiri = []
 
 # fifo_demo: run a bounded per-CPU FIFO/realtime-runqueue smoke test
 fifo_demo = []
@@ -180,3 +189,10 @@ debug = true # Controls whether the compiler passes `-g`
 [profile.release]
 debug = false
 # debug = true
+
+# KMiri: the instruction wrappers, with `cfg(miri)` branches that call KMiri's
+# primitives (probe: local copies; see ../../patches).
+[patch.crates-io]
+x86 = { path = "../../patches/x86-0.52.0" }
+raw-cpuid = { path = "../../patches/raw-cpuid-11.5.0" }
+raw-cpuid-10 = { package = "raw-cpuid", path = "../../patches/raw-cpuid-10.7.0" }

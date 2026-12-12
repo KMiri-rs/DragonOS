@@ -2,8 +2,9 @@
 # build-std = ["core", "compiler_builtins", "alloc"]
 # build-std-features = ["compiler-builtins-mem"]
 
-[target.'cfg(target_os = "none")']
-runner = "bootimage runner"
+# KMiri: cargo miri sets its own runner; bootimage is not used by the build scripts.
+# [target.'cfg(target_os = "none")']
+# runner = "bootimage runner"
 
 [build]
 rustflags = ["-Clink-args=-znostart-stop-gc"]
