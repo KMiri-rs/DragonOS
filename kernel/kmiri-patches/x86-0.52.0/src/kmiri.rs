@@ -10,6 +10,8 @@ extern "Rust" {
     fn kern_miri_cpu_reg_write(kind: u32, index: u32, value: u64);
     fn kern_miri_get_root_page_table() -> usize;
     fn kern_miri_set_root_page_table(root_paddr: usize);
+    fn kern_miri_tlb_flush_addr(vaddr: usize);
+    fn kern_miri_tlb_flush_all(global: bool);
     fn kern_miri_irq_is_enabled() -> bool;
     fn kern_miri_irq_disable();
     fn kern_miri_irq_enable();
@@ -47,9 +49,28 @@ pub fn set_reg(kind: u32, index: u32, value: u64) {
 pub fn cr3() -> u64 {
     unsafe { kern_miri_get_root_page_table() as u64 }
 }
-/// `mov to %cr3`: the PCID and flag bits are ignored.
+/// `mov to %cr3`: the PCID and flag bits are ignored. As on the CPU (without
+/// PCIDs), the TLB entries that are not global go.
 pub fn set_cr3(value: u64) {
-    unsafe { kern_miri_set_root_page_table((value & 0x000f_ffff_ffff_f000) as usize) }
+    unsafe {
+        kern_miri_set_root_page_table((value & 0x000f_ffff_ffff_f000) as usize);
+        kern_miri_tlb_flush_all(false);
+    }
+}
+/// `invlpg`: the TLB entry of the page of `vaddr` goes, global or not.
+pub fn invlpg(vaddr: usize) {
+    unsafe { kern_miri_tlb_flush_addr(vaddr) }
+}
+/// `mov to %cr4`: a change of PSE, PAE, PGE or SMEP, or PCIDE going off,
+/// flushes the whole TLB, global entries too (Intel SDM, volume 3, 4.10.4.1).
+pub fn set_cr4(value: u64) {
+    const FLUSHING: u64 = 1 << 4 | 1 << 5 | 1 << 7 | 1 << 20;
+    const PCIDE: u64 = 1 << 17;
+    let old = reg(CR, 4);
+    set_reg(CR, 4, value);
+    if (old ^ value) & FLUSHING != 0 || old & !value & PCIDE != 0 {
+        unsafe { kern_miri_tlb_flush_all(true) }
+    }
 }
 /// `pushfq`: of RFLAGS only IF is modelled; bit 1 always reads as 1.
 pub fn rflags() -> u64 {

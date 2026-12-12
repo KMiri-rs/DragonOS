@@ -9,7 +9,7 @@ use core::arch::asm;
 /// level is not 0.
 pub unsafe fn flush(addr: usize) {
     #[cfg(miri)]
-    return; // KMiri: no TLB is modelled
+    return crate::kmiri::invlpg(addr);
     asm!("invlpg ({})", in(reg) addr, options(att_syntax, nostack, preserves_flags));
 }
 
@@ -19,8 +19,6 @@ pub unsafe fn flush(addr: usize) {
 /// This function is unsafe as it causes a general protection fault (GP) if the current privilege
 /// level is not 0.
 pub unsafe fn flush_all() {
-    #[cfg(miri)]
-    return; // KMiri: no TLB is modelled
     use crate::controlregs::{cr3, cr3_write};
     cr3_write(cr3())
 }
