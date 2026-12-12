@@ -11,6 +11,7 @@ extern "Rust" {
     fn kern_miri_dealloc_pages(paddr: usize, page_count: usize);
     fn kern_miri_pool_born(ptr: *mut u8, size: usize, align: usize);
     fn kern_miri_pool_died(ptr: *mut u8);
+    fn kern_miri_pool_part_died(ptr: *mut u8, size: usize);
     fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_object_died_layout(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_irq_is_enabled() -> bool;
@@ -181,7 +182,9 @@ pub(crate) fn pages_born(paddr: usize, page_count: usize) {
 pub(crate) fn pages_died(paddr: usize, page_count: usize) {
     let vaddr = paddr + crate::arch::MMArch::PHYS_OFFSET;
     unsafe {
-        kern_miri_pool_died(vaddr as *mut u8);
+        // Not `kern_miri_pool_died`: the allocator takes a block back in parts
+        // (eight pages page by page), and several blocks at once.
+        kern_miri_pool_part_died(vaddr as *mut u8, page_count * crate::arch::MMArch::PAGE_SIZE);
         kern_miri_dealloc_pages(paddr, page_count);
     }
 }

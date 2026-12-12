@@ -66,6 +66,8 @@ unsafe fn fresh(base: PhysAddr) -> BuddyAllocator<MMArch> {
         BuddyAllocator::<MMArch>::write_page(*slot, PageList::new(0, PhysAddr::new(0)));
     }
     let mut buddy = BuddyAllocator {
+        #[cfg(miri)]
+        kmiri_tracked: false,
         free_index: reporting_index(base),
         dma32_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
         normal_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
