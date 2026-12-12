@@ -178,6 +178,7 @@ impl MemoryManagementArch for X86_64MMArch {
     /// @brief 获取物理内存区域
     #[cfg(not(feature = "pvm"))]
     unsafe fn init() {
+        #[cfg(not(miri))]
         extern "C" {
             fn _text();
             fn _etext();
@@ -192,6 +193,7 @@ impl MemoryManagementArch for X86_64MMArch {
 
         Self::init_xd_rsvd();
 
+        #[cfg(not(miri))]
         let bootstrap_info = X86_64MMBootstrapInfo {
             kernel_load_base_paddr: _default_kernel_load_base as usize,
             kernel_code_start: _text as usize,
@@ -202,6 +204,34 @@ impl MemoryManagementArch for X86_64MMArch {
             static_keys_start: __start___static_keys as usize,
             static_keys_end: __stop___static_keys as usize,
             start_brk: _end as usize,
+        };
+        // Under KMiri the kernel image is KMiri's kernel code section, bounded by
+        // `__kernel_start`/`__kernel_end`, with the image in the linear mapping as
+        // here (`kernel_code_in_linear_map`). It holds no machine code, so the text,
+        // rodata and static-key ranges are empty (KMiri checks immutable statics
+        // itself). They sit 16 KiB above the load base, the least gap natively:
+        // KMiri loads the image without bootstrap padding below `_text`, so there
+        // is none to reclaim (`bump::snapshot_reclaimable_prefix`).
+        #[cfg(miri)]
+        let bootstrap_info = {
+            extern "C" {
+                fn __kernel_start();
+                fn __kernel_end();
+            }
+            let start = __kernel_start as usize;
+            let text = start + 16384;
+            let end = __kernel_end as usize;
+            X86_64MMBootstrapInfo {
+                kernel_load_base_paddr: Self::virt_2_phys(VirtAddr::new(start)).unwrap().data(),
+                kernel_code_start: text,
+                kernel_code_end: text,
+                kernel_data_end: end,
+                kernel_rodata_start: text,
+                kernel_rodata_end: text,
+                static_keys_start: text,
+                static_keys_end: text,
+                start_brk: end,
+            }
         };
 
         unsafe {
@@ -230,7 +260,10 @@ impl MemoryManagementArch for X86_64MMArch {
         #[cfg(not(feature = "pvm"))]
         {
             compiler_fence(Ordering::SeqCst);
+            #[cfg(not(miri))]
             asm!("invlpg [{0}]", in(reg) address.data(), options(nostack, preserves_flags));
+            #[cfg(miri)]
+            x86::tlb::flush(address.data());
             compiler_fence(Ordering::SeqCst);
         }
     }
@@ -277,7 +310,10 @@ impl MemoryManagementArch for X86_64MMArch {
         #[cfg(not(feature = "pvm"))]
         {
             compiler_fence(Ordering::SeqCst);
+            #[cfg(not(miri))]
             asm!("mov cr3, {}", in(reg) table.data(), options(nostack, preserves_flags));
+            #[cfg(miri)]
+            x86::controlregs::cr3_write(table.data() as u64);
             compiler_fence(Ordering::SeqCst);
         }
     }
@@ -495,37 +531,42 @@ impl MemoryManagementArch for X86_64MMArch {
 
     /// 带异常表保护的内存拷贝
     unsafe fn copy_with_exception_table(dst: *mut u8, src: *const u8, len: usize) -> usize {
-        let mut result: usize;
+        #[cfg(miri)]
+        return crate::arch::x86_64::kmiri_uaccess::copy(dst, src, len);
+        #[cfg(not(miri))]
+        {
+            let mut result: usize;
 
-        core::arch::asm!(
+            core::arch::asm!(
 
-            // 标记为可能出错的访问点
-            "2:",
-            // 执行拷贝
-            "rep movsb",
+                // 标记为可能出错的访问点
+                "2:",
+                // 执行拷贝
+                "rep movsb",
 
-            // 正常完成,跳过错误处理
-            "jmp 3f",
+                // 正常完成,跳过错误处理
+                "jmp 3f",
 
-            // 错误处理: 将剩余未拷贝的字节数返回(rcx会输出出去)
-            "4:",
+                // 错误处理: 将剩余未拷贝的字节数返回(rcx会输出出去)
+                "4:",
 
-            "3:",
+                "3:",
 
-            // 添加异常表条目
-            ".pushsection __ex_table, \"a\"",
-            ".balign 8",
-            ".quad 2b - .",
-            ".quad 4b - . + 8",
-            ".popsection",
+                // 添加异常表条目
+                ".pushsection __ex_table, \"a\"",
+                ".balign 8",
+                ".quad 2b - .",
+                ".quad 4b - . + 8",
+                ".popsection",
 
-            inout("rdi") dst => _,
-            inout("rsi") src => _,
-            inout("rcx") len => result,
-            options(att_syntax, nostack)
-        );
+                inout("rdi") dst => _,
+                inout("rsi") src => _,
+                inout("rcx") len => result,
+                options(att_syntax, nostack)
+            );
 
-        result
+            result
+        }
     }
 
     /// 带异常表保护的内存设置（memset）
@@ -541,38 +582,43 @@ impl MemoryManagementArch for X86_64MMArch {
     /// - 0: 成功
     /// - -1: 发生页错误
     unsafe fn memset_with_exception_table(dst: *mut u8, value: u8, len: usize) -> usize {
-        let mut result: usize;
+        #[cfg(miri)]
+        return crate::arch::x86_64::kmiri_uaccess::memset(dst, value, len);
+        #[cfg(not(miri))]
+        {
+            let mut result: usize;
 
-        core::arch::asm!(
+            core::arch::asm!(
 
-            // 标记为可能出错的访问点
-            "2:",
-            // 执行内存设置，将 al 的值写入 [rdi] 并重复 rcx 次
-            // rep stosb 使用: al=value, rdi=dst, rcx=count
-            "rep stosb",
+                // 标记为可能出错的访问点
+                "2:",
+                // 执行内存设置，将 al 的值写入 [rdi] 并重复 rcx 次
+                // rep stosb 使用: al=value, rdi=dst, rcx=count
+                "rep stosb",
 
-            // 正常完成，跳过错误处理
-            "jmp 3f",
+                // 正常完成，跳过错误处理
+                "jmp 3f",
 
-            // 错误处理: 将剩余未设置的字节数返回
-            "4:",
+                // 错误处理: 将剩余未设置的字节数返回
+                "4:",
 
-            "3:",
+                "3:",
 
-            // 添加异常表条目
-            ".pushsection __ex_table, \"a\"",
-            ".balign 8",
-            ".quad 2b - .",
-            ".quad 4b - . + 8",
-            ".popsection",
+                // 添加异常表条目
+                ".pushsection __ex_table, \"a\"",
+                ".balign 8",
+                ".quad 2b - .",
+                ".quad 4b - . + 8",
+                ".popsection",
 
-            inout("rdi") dst => _,
-            inout("rcx") len => result,
-            inout("al") value => _,
-            options(att_syntax, nostack)
-        );
+                inout("rdi") dst => _,
+                inout("rcx") len => result,
+                inout("al") value => _,
+                options(att_syntax, nostack)
+            );
 
-        result
+            result
+        }
     }
 }
 
