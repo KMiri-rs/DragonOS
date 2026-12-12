@@ -56,7 +56,7 @@ impl KSet {
         let r = Arc::new(r);
 
         unsafe {
-            let p = r.as_ref() as *const Self as *mut Self;
+            let p = Arc::as_ptr(&r) as *mut Self;
             (*p).self_ref = Arc::downgrade(&r);
         }
 
