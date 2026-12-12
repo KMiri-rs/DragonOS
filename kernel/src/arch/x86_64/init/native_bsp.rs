@@ -18,6 +18,7 @@ use crate::{
 #[cfg(not(feature = "pvm"))]
 use super::boot::early_boot_init;
 
+#[cfg(not(miri))]
 extern "C" {
     static mut GDT_Table: u64;
     static GDT_END: u8;
@@ -25,11 +26,61 @@ extern "C" {
     static head_stack_start: u64;
 }
 
+/// The data `head.S` defines, for KMiri, which does not assemble `head.S`.
+/// The tables have the same contents; `head.S` links them at their physical
+/// address and adds `PHYS_OFFSET`, while these statics are at their virtual one.
+#[cfg(miri)]
+mod kmiri_head {
+    pub(super) const GDT_ENTRIES: usize = 9 + 33;
+    pub(super) const IDT_ENTRIES: usize = 512;
+    #[no_mangle]
+    pub(super) static mut GDT_Table: [u64; GDT_ENTRIES] = {
+        let mut t = [0u64; GDT_ENTRIES];
+        t[1] = 0x0020980000000000; // 内核64位代码段描述符 0x08
+        t[2] = 0x0000920000000000; // 内核64位数据段描述符 0x10
+        t[5] = 0x00cff3000000ffff; // 用户64位数据段描述符 0x28
+        t[6] = 0x00affb000000ffff; // 用户64位代码段描述符 0x30
+        t[7] = 0x00cf9a000000ffff; // 内核32位代码段描述符 0x38
+        t[8] = 0x00cf92000000ffff; // 内核32位数据段描述符 0x40
+        t
+    };
+    #[no_mangle]
+    pub(super) static mut IDT_Table: [u64; IDT_ENTRIES] = [0; IDT_ENTRIES];
+}
+#[cfg(miri)]
+use kmiri_head::{GDT_Table, IDT_Table};
+
+#[cfg(miri)]
+#[inline]
+pub(in crate::arch::x86_64) fn gdt_vaddr() -> VirtAddr {
+    VirtAddr::new(addr_of!(GDT_Table) as usize)
+}
+
+#[cfg(miri)]
+#[inline]
+pub(in crate::arch::x86_64) fn gdt_entries() -> usize {
+    kmiri_head::GDT_ENTRIES
+}
+
+#[cfg(miri)]
+#[inline]
+pub(in crate::arch::x86_64) fn idt_vaddr() -> VirtAddr {
+    VirtAddr::new(addr_of!(IDT_Table) as usize)
+}
+
+/// `head_stack_start`: `BSP_IDLE_STACK_SPACE + 32768`.
+#[cfg(miri)]
+pub(super) fn bsp_stack_top() -> usize {
+    crate::arch::process::bsp_idle_stack_space().end
+}
+
+#[cfg(not(miri))]
 #[inline]
 pub(in crate::arch::x86_64) fn gdt_vaddr() -> VirtAddr {
     VirtAddr::new(addr_of!(GDT_Table) as usize + MMArch::PHYS_OFFSET)
 }
 
+#[cfg(not(miri))]
 #[inline]
 pub(in crate::arch::x86_64) fn gdt_entries() -> usize {
     let start = addr_of!(GDT_Table) as usize;
@@ -39,11 +90,13 @@ pub(in crate::arch::x86_64) fn gdt_entries() -> usize {
     bytes / size_of::<u64>()
 }
 
+#[cfg(not(miri))]
 #[inline]
 pub(in crate::arch::x86_64) fn idt_vaddr() -> VirtAddr {
     unsafe { MMArch::phys_2_virt(PhysAddr::new(addr_of!(IDT_Table) as usize)).unwrap() }
 }
 
+#[cfg(not(miri))]
 pub(super) fn bsp_stack_top() -> usize {
     unsafe { head_stack_start as usize }
 }

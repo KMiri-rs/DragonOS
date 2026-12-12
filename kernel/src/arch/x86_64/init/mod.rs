@@ -13,6 +13,8 @@ use super::driver::{
 
 #[cfg(not(feature = "pvm"))]
 mod boot;
+#[cfg(miri)]
+pub(crate) mod kmiri;
 mod multiboot2;
 pub(super) mod native_bsp;
 pub(super) mod pvh;

@@ -29,10 +29,17 @@ use super::X86_64SMPArch;
 
 extern "C" {
     /// AP处理器启动时，会将CR3设置为这个值
+    #[cfg(not(miri))]
     pub static mut __APU_START_CR3: u64;
     fn _apu_boot_start();
     fn _apu_boot_end();
 }
+
+/// `head.S`'s `__APU_START_CR3`, for KMiri, which does not assemble `head.S`
+/// (see `kmiri_head` in `init/native_bsp.rs`). It is at its virtual address.
+#[cfg(miri)]
+#[no_mangle]
+pub static mut __APU_START_CR3: u64 = 0;
 
 #[repr(C)]
 struct ApStartStackInfo {
@@ -156,9 +163,12 @@ pub(super) fn prepare_native_ap_root() {
     // 写入APU_START_CR3，这个值会在AP处理器启动时设置到CR3寄存器
     // 直接使用 table_paddr() 方法，无需获取锁
     let addr = IDLE_PROCESS_ADDRESS_SPACE().table_paddr();
+    #[cfg(not(miri))]
     let vaddr = unsafe {
         MMArch::phys_2_virt(PhysAddr::new(&mut __APU_START_CR3 as *mut u64 as usize)).unwrap()
     };
+    #[cfg(miri)]
+    let vaddr = VirtAddr::new(core::ptr::addr_of_mut!(__APU_START_CR3) as usize);
     let ptr = vaddr.data() as *mut u64;
     unsafe { *ptr = addr.data() as u64 };
 

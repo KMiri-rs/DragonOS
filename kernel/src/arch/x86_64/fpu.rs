@@ -25,6 +25,11 @@ pub const XFEATURE_SSE: u64 = 1 << 1;
 pub const XFEATURE_AVX: u64 = 1 << 2;
 
 pub(super) fn unmasked_x87_exceptions() -> u32 {
+        #[cfg(miri)]
+        {
+            let (control, status) = super::kmiri::x87_control_status();
+            return u32::from(status & !control);
+        }
     let status: u16;
     let mut control = 0u16;
     unsafe {
@@ -40,6 +45,11 @@ pub(super) fn unmasked_x87_exceptions() -> u32 {
 }
 
 pub(super) fn unmasked_simd_exceptions() -> u32 {
+        #[cfg(miri)]
+        {
+            let mxcsr = super::kmiri::mxcsr();
+            return mxcsr & !(mxcsr >> 7);
+        }
     let mut mxcsr = 0u32;
     unsafe {
         core::arch::asm!(
@@ -158,6 +168,11 @@ impl FpState {
             data: [0u8; MAX_XSAVE_SIZE],
         };
 
+        #[cfg(miri)]
+        unsafe {
+            super::kmiri::fxsave(state.data.as_mut_ptr())
+        };
+        #[cfg(not(miri))]
         unsafe {
             core::arch::asm!(
                 "fxsave64 [{}]",
@@ -217,6 +232,8 @@ impl FpState {
     /// 使用 FXSAVE64 指令保存（仅 SSE）
     #[inline]
     fn fxsave(&mut self) {
+        #[cfg(miri)]
+        return unsafe { super::kmiri::fxsave(self.data.as_mut_ptr()) };
         unsafe {
             core::arch::asm!(
                 "fxsave64 [{}]",
@@ -229,6 +246,8 @@ impl FpState {
     /// 使用 FXRSTOR64 指令恢复（仅 SSE）
     #[inline(never)]
     fn fxrstor(&self) {
+        #[cfg(miri)]
+        return unsafe { super::kmiri::fxrstor(self.data.as_ptr()) };
         unsafe {
             core::arch::asm!(
                 "fxrstor64 [{}]",

@@ -289,6 +289,48 @@ interrupt_handler!(253);
 interrupt_handler!(254);
 interrupt_handler!(255);
 
+/// Under KMiri, the gate of interrupt vector `vector` that
+/// `arch_setup_interrupt_gate` sets (`irq_handler<vector>`), with the
+/// `ret_from_intr` it returns through (`entry.S`), translated into Rust. KMiri
+/// calls it on the interrupted kernel stack with interrupts off, and restores
+/// the interrupt flag when it returns, as `iretq` does.
+#[cfg(miri)]
+pub(in crate::arch::x86_64) extern "Rust" fn kmiri_irq_gate(vector: u8) {
+    use crate::arch::process::table::{KERNEL_CS, KERNEL_DS};
+    use crate::arch::x86_64::kmiri;
+
+    // The interrupt frame (`push -1`, `save_all_regs!`) of interrupted kernel
+    // code: KMiri does not model the general registers, which read 0 here;
+    // the interrupted code ran with interrupts on.
+    let mut frame = super::TrapFrame::new();
+    frame.errcode = u64::MAX;
+    frame.ds = x86::segmentation::ds().bits() as u64;
+    frame.es = x86::segmentation::es().bits() as u64;
+    frame.cs = KERNEL_CS.bits() as u64;
+    frame.ss = KERNEL_DS.bits() as u64;
+    frame.rflags = kmiri::read_rflags() as u64 | (1 << 9);
+    frame.rsp = kmiri::rsp() as u64;
+    // SAFETY: `ds`/`es` with the kernel data selector, as `save_all_regs!`.
+    unsafe {
+        x86::segmentation::load_ds(KERNEL_DS);
+        x86::segmentation::load_es(KERNEL_DS);
+    }
+    // SAFETY: as the gate, with interrupts off and a frame of the interrupted code.
+    unsafe { super::handle::x86_64_do_irq(&mut frame, vector as u32) };
+    // `ret_from_intr`: `irqentry_exit` with interrupts off; the interrupted
+    // code is kernel code, so there is no `swapgs`; `Restore_all` reloads
+    // `ds`/`es` from the frame.
+    kmiri::cli();
+    // SAFETY: interrupts are off, and the frame is that of this interrupt.
+    unsafe { crate::exception::entry::irqentry_exit(&mut frame) };
+    kmiri::cli();
+    // SAFETY: the selectors saved on entry.
+    unsafe {
+        x86::segmentation::load_ds(x86::segmentation::SegmentSelector::from_raw(frame.ds as u16));
+        x86::segmentation::load_es(x86::segmentation::SegmentSelector::from_raw(frame.es as u16));
+    }
+}
+
 #[inline(never)]
 pub unsafe fn arch_setup_interrupt_gate() {
     arch_setup_interrupt_gate_32_130();

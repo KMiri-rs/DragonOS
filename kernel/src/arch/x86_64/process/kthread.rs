@@ -66,6 +66,19 @@ impl KernelThreadMechanism {
     }
 }
 
+/// `kernel_thread_bootstrap_stage1` under KMiri, translated into Rust: pops
+/// the frame at `frame` (`ds`, `es` and RFLAGS take its values; KMiri does not
+/// model the general registers) and enters stage 2 with its `rbx`.
+#[cfg(miri)]
+pub(super) unsafe fn kmiri_bootstrap_stage1(frame: *const TrapFrame) -> ! {
+    use x86::segmentation::{load_ds, load_es, SegmentSelector};
+    let frame = frame.read();
+    load_ds(SegmentSelector::from_raw(frame.ds as u16));
+    load_es(SegmentSelector::from_raw(frame.es as u16));
+    crate::arch::x86_64::kmiri::write_rflags(frame.rflags as usize);
+    kernel_thread_bootstrap_stage2(frame.rbx as *const KernelThreadCreateInfo)
+}
+
 /// 内核线程引导函数的第一阶段
 ///
 /// 当内核线程开始执行时，会先执行这个函数，这个函数会将伪造的trapframe中的数据弹出，然后跳转到第二阶段

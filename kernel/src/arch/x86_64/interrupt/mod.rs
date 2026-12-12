@@ -59,7 +59,9 @@ pub mod ist {
 pub fn cli() {
     #[cfg(feature = "pvm")]
     super::pvm::pvcs::save_and_disable_interrupts();
-    #[cfg(not(feature = "pvm"))]
+    #[cfg(all(not(feature = "pvm"), miri))]
+    super::kmiri::cli();
+    #[cfg(all(not(feature = "pvm"), not(miri)))]
     unsafe {
         asm!("cli");
     }
@@ -70,7 +72,9 @@ pub fn cli() {
 pub fn sti() {
     #[cfg(feature = "pvm")]
     super::pvm::pvcs::enable_interrupts();
-    #[cfg(not(feature = "pvm"))]
+    #[cfg(all(not(feature = "pvm"), miri))]
+    super::kmiri::sti();
+    #[cfg(all(not(feature = "pvm"), not(miri)))]
     unsafe {
         asm!("sti");
     }
@@ -98,7 +102,11 @@ impl InterruptArch for X86_64InterruptArch {
         {
             super::pvm::pvcs::interrupts_enabled()
         }
-        #[cfg(not(feature = "pvm"))]
+        #[cfg(all(not(feature = "pvm"), miri))]
+        {
+            return (super::kmiri::read_rflags() & (1 << 9)) != 0;
+        }
+        #[cfg(all(not(feature = "pvm"), not(miri)))]
         {
             let rflags: u64;
             unsafe {

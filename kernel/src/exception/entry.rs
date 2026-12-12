@@ -10,14 +10,14 @@ use crate::{
 /// can use ordinary RCU. Architecture entry code calls this with interrupts
 /// disabled and a complete trap frame.
 #[no_mangle]
-unsafe extern "C" fn irqentry_enter(frame: &mut TrapFrame) {
+pub(crate) unsafe extern "C" fn irqentry_enter(frame: &mut TrapFrame) {
     if frame.is_from_user() {
         crate::rcu::user_exit();
     }
 }
 
 #[no_mangle]
-unsafe extern "C" fn irqentry_exit(frame: &mut TrapFrame) {
+pub(crate) unsafe extern "C" fn irqentry_exit(frame: &mut TrapFrame) {
     if frame.is_from_user() {
         irqentry_exit_to_user_mode(frame);
     }

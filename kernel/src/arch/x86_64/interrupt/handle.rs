@@ -19,7 +19,7 @@ pub(in crate::arch::x86_64) fn check_fatal_stop(vector: u32) {
 }
 
 #[no_mangle]
-unsafe extern "C" fn x86_64_do_irq(trap_frame: &mut TrapFrame, vector: u32) {
+pub(super) unsafe extern "C" fn x86_64_do_irq(trap_frame: &mut TrapFrame, vector: u32) {
     check_fatal_stop(vector);
     let from_user = trap_frame.is_from_user();
     if from_user {

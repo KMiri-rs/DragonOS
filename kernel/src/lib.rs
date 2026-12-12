@@ -58,6 +58,12 @@ extern crate std;
 /// 导出x86_64架构相关的代码，命名为arch模块
 #[macro_use]
 mod arch;
+
+/// The BSP entry under KMiri (see `arch::x86_64::init::kmiri`).
+#[cfg(miri)]
+pub fn kmiri_entry() -> ! {
+    arch::init::kmiri::kmiri_entry()
+}
 #[macro_use]
 mod libs;
 #[macro_use]

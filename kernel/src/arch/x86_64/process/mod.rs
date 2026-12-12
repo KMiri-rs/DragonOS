@@ -59,17 +59,25 @@ fn user_return_entry() -> usize {
 }
 
 #[allow(dead_code)]
-#[repr(align(32768))]
+#[cfg_attr(not(miri), repr(align(32768)))]
+#[cfg_attr(miri, repr(align(131072)))]
 union InitProcUnion {
     /// 用于存放idle进程的内核栈
-    idle_stack: [u8; 32768],
+    idle_stack: [u8; KernelStack::SIZE],
 }
 
 #[link_section = ".data.init_proc_union"]
 #[no_mangle]
-static BSP_IDLE_STACK_SPACE: InitProcUnion = InitProcUnion {
-    idle_stack: [0; 32768],
+static mut BSP_IDLE_STACK_SPACE: InitProcUnion = InitProcUnion {
+    idle_stack: [0; KernelStack::SIZE],
 };
+
+/// The address range of the BSP idle stack (KMiri runs the BSP on it).
+#[cfg(miri)]
+pub(in crate::arch::x86_64) fn bsp_idle_stack_space() -> core::ops::Range<usize> {
+    let start = core::ptr::addr_of!(BSP_IDLE_STACK_SPACE) as usize;
+    start..start + core::mem::size_of::<InitProcUnion>()
+}
 
 /// x86 debug register primitives (ptrace hardware breakpoints).
 ///
@@ -78,6 +86,16 @@ pub mod debugreg {
     /// Write the given debug register (DR0-3/DR7 only).
     #[inline]
     pub unsafe fn write_dr(n: usize, val: u64) {
+        #[cfg(miri)]
+        match n {
+            0 => unsafe { x86::debugregs::dr0_write(val as usize) },
+            1 => unsafe { x86::debugregs::dr1_write(val as usize) },
+            2 => unsafe { x86::debugregs::dr2_write(val as usize) },
+            3 => unsafe { x86::debugregs::dr3_write(val as usize) },
+            7 => unsafe { write_dr7(val) },
+            _ => {}
+        }
+        #[cfg(not(miri))]
         match n {
             0 => unsafe { core::arch::asm!("mov dr0, {0}", in(reg) val, options(nomem, nostack)) },
             1 => unsafe { core::arch::asm!("mov dr1, {0}", in(reg) val, options(nomem, nostack)) },
@@ -90,6 +108,9 @@ pub mod debugreg {
     /// Write DR7. The write is serializing; call only when necessary.
     #[inline]
     pub unsafe fn write_dr7(val: u64) {
+        #[cfg(miri)]
+        unsafe { x86::debugregs::dr7_write(x86::debugregs::Dr7(val as usize)) }
+        #[cfg(not(miri))]
         unsafe { core::arch::asm!("mov dr7, {0}", in(reg) val, options(nomem, nostack)) }
     }
 }
@@ -204,6 +225,11 @@ pub struct ArchPCBInfo {
     fp_state: Option<FpState>,
     /// x86 I/O permission bitmap shared with forked user tasks.
     io_bitmap: Option<Arc<SpinLock<TaskIoBitmap>>>,
+    /// Under KMiri, the thread that holds the task's CPU context once the task
+    /// has run: KMiri keeps the registers that `switch_to_inner` saves here
+    /// natively (`rbx`, `r12`..`r15`, `rbp`, `rsp`, and the resume point).
+    #[cfg(miri)]
+    kmiri_thread: Option<usize>,
 }
 
 #[allow(dead_code)]
@@ -243,6 +269,8 @@ impl ArchPCBInfo {
             gs: KERNEL_DS,
             fp_state: None,
             io_bitmap: None,
+            #[cfg(miri)]
+            kmiri_thread: None,
         };
 
         r.rsp = kstack.stack_max_address().data() - 8;
@@ -320,13 +348,21 @@ impl ArchPCBInfo {
     }
 
     pub(crate) unsafe fn save_fs_selector(&mut self) {
+        #[cfg(miri)]
+        let selector = x86::segmentation::fs().bits();
+        #[cfg(not(miri))]
         let selector: u16;
+        #[cfg(not(miri))]
         core::arch::asm!("mov {0:x}, fs", out(reg) selector, options(nostack, preserves_flags));
         self.fs = SegmentSelector::from_raw(selector);
     }
 
     pub(crate) unsafe fn save_gs_selector(&mut self) {
+        #[cfg(miri)]
+        let selector = x86::segmentation::gs().bits();
+        #[cfg(not(miri))]
         let selector: u16;
+        #[cfg(not(miri))]
         core::arch::asm!("mov {0:x}, gs", out(reg) selector, options(nostack, preserves_flags));
         self.gs = SegmentSelector::from_raw(selector);
     }
@@ -346,6 +382,13 @@ impl ArchPCBInfo {
     }
 
     pub(crate) unsafe fn load_fs_selector_with_fixup(mut selector: u16) -> u16 {
+        // KMiri models no descriptor tables, so the load does not fault.
+        #[cfg(miri)]
+        {
+            x86::segmentation::load_fs(SegmentSelector::from_raw(selector));
+            return selector;
+        }
+        #[cfg(not(miri))]
         core::arch::asm!(
             "2: mov fs, {selector:x}",
             "jmp 3f",
@@ -364,6 +407,13 @@ impl ArchPCBInfo {
     }
 
     pub(crate) unsafe fn load_gs_selector_with_fixup(mut selector: u16) -> u16 {
+        // KMiri models no descriptor tables, so the load does not fault.
+        #[cfg(miri)]
+        {
+            x86::segmentation::load_gs(SegmentSelector::from_raw(selector));
+            return selector;
+        }
+        #[cfg(not(miri))]
         core::arch::asm!(
             "2: mov gs, {selector:x}",
             "jmp 3f",
@@ -388,14 +438,27 @@ impl ArchPCBInfo {
     /// and modify the inactive user side between a balanced swapgs pair.
     pub(crate) unsafe fn load_user_gs_selector_with_fixup(selector: u16) -> u16 {
         let irq_guard = CurrentIrqArch::save_and_disable_irq();
+        #[cfg(miri)]
+        x86::bits64::segmentation::swapgs();
+        #[cfg(not(miri))]
         core::arch::asm!("swapgs", options(nostack, preserves_flags));
         let selector = Self::load_gs_selector_with_fixup(selector);
+        #[cfg(miri)]
+        x86::bits64::segmentation::swapgs();
+        #[cfg(not(miri))]
         core::arch::asm!("swapgs", options(nostack, preserves_flags));
         drop(irq_guard);
         selector
     }
 
     pub(crate) unsafe fn load_ds_selector_with_fixup(mut selector: u16) -> u16 {
+        // KMiri models no descriptor tables, so the load does not fault.
+        #[cfg(miri)]
+        {
+            x86::segmentation::load_ds(SegmentSelector::from_raw(selector));
+            return selector;
+        }
+        #[cfg(not(miri))]
         core::arch::asm!(
             "2: mov ds, {selector:x}",
             "jmp 3f",
@@ -414,6 +477,13 @@ impl ArchPCBInfo {
     }
 
     pub(crate) unsafe fn load_es_selector_with_fixup(mut selector: u16) -> u16 {
+        // KMiri models no descriptor tables, so the load does not fault.
+        #[cfg(miri)]
+        {
+            x86::segmentation::load_es(SegmentSelector::from_raw(selector));
+            return selector;
+        }
+        #[cfg(not(miri))]
         core::arch::asm!(
             "2: mov es, {selector:x}",
             "jmp 3f",
@@ -468,6 +538,9 @@ impl ArchPCBInfo {
     /// Clear the FS segment selector (hardware register and field)
     pub unsafe fn load_fs_selector_zero(&mut self) {
         self.fs = SegmentSelector::new(0, x86::Ring::Ring0);
+        #[cfg(miri)]
+        x86::segmentation::load_fs(SegmentSelector::from_raw(0));
+        #[cfg(not(miri))]
         unsafe {
             core::arch::asm!("mov fs, {0:x}", in(reg) 0u16, options(nostack, preserves_flags))
         };
@@ -476,7 +549,9 @@ impl ArchPCBInfo {
     /// Clear the GS segment selector
     pub unsafe fn load_gs_selector_zero(&mut self) {
         self.gs = SegmentSelector::new(0, x86::Ring::Ring0);
-        #[cfg(not(feature = "pvm"))]
+        #[cfg(all(not(feature = "pvm"), miri))]
+        x86::segmentation::load_gs(SegmentSelector::from_raw(0));
+        #[cfg(all(not(feature = "pvm"), not(miri)))]
         unsafe {
             core::arch::asm!("mov gs, {0:x}", in(reg) 0u16, options(nostack, preserves_flags))
         };
@@ -598,6 +673,9 @@ impl ArchPCBInfo {
             fp_state: self.fp_state,
             gsdata: self.gsdata.clone(),
             io_bitmap: self.io_bitmap.clone(),
+            // The saved CPU context, as `rsp` and `rip` above.
+            #[cfg(miri)]
+            kmiri_thread: self.kmiri_thread,
         }
     }
 
@@ -717,6 +795,12 @@ impl ProcessManager {
             new_arch_guard.rip = kthread_bootstrap_stage1_func_addr;
         } else {
             new_arch_guard.rip = user_return_entry();
+        }
+        // The child starts at the resume point set above, not in the parent's
+        // context that `clone_from` copied.
+        #[cfg(miri)]
+        {
+            new_arch_guard.kmiri_thread = None;
         }
 
         // 设置tls
@@ -862,6 +946,9 @@ impl ProcessManager {
 
     #[cfg(not(feature = "pvm"))]
     unsafe fn switch_gsbase(prev: &Arc<ProcessControlBlock>, next: &Arc<ProcessControlBlock>) {
+        #[cfg(miri)]
+        x86::bits64::segmentation::swapgs();
+        #[cfg(not(miri))]
         asm!("swapgs", options(nostack, preserves_flags));
         let prev_gs_selector = {
             let mut prev_arch = prev.arch_info_irqsave();
@@ -881,6 +968,9 @@ impl ProcessManager {
             // 将下一个进程的kstack写入kernel_gsbase
             next_arch.store_kernel_gsbase();
         }
+        #[cfg(miri)]
+        x86::bits64::segmentation::swapgs();
+        #[cfg(not(miri))]
         asm!("swapgs", options(nostack, preserves_flags));
     }
 
@@ -898,7 +988,58 @@ impl ProcessManager {
     }
 }
 
+/// `switch_to_inner` under KMiri. The CPU context of a task is a KMiri thread:
+/// switching saves `prev`'s by suspending its thread, and loads `next`'s by
+/// resuming `next`'s thread, made on the task's kernel stack the first time it
+/// runs. As natively, RFLAGS goes with the task, and the task that runs next
+/// first calls `switch_finish_hook` and then continues at its resume point:
+/// after this call (`switch_back`) if it ran before, else at the `rip` that
+/// `copy_thread` gave it.
+#[cfg(miri)]
+unsafe fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
+    use super::kmiri::{miri_create_new_thread, miri_switch_to, read_rflags, write_rflags};
+
+    // The task that runs when the first switch happens is the BSP's boot
+    // task, which runs on the thread `kmiri_entry` made.
+    let current = (*prev).kmiri_thread.unwrap_or_else(super::init::kmiri::boot_thread);
+    (*prev).kmiri_thread = Some(current);
+    let thread = match (*next).kmiri_thread {
+        Some(thread) => thread,
+        None => {
+            // `copy_thread`: the stack is the task's kernel stack (its top in
+            // `rbp`) below the frame that `rsp` points to.
+            let (rsp, stack_max) = ((*next).rsp, (*next).rbp);
+            let start: fn(usize) = if (*next).rip == kernel_thread_bootstrap_stage1 as usize {
+                kmiri_kthread_start
+            } else {
+                panic!("KMiri: a new task resumes at {:#x}, which the KMiri port does not start", (*next).rip)
+            };
+            let thread = miri_create_new_thread(start, rsp, rsp, rsp - (stack_max - KernelStack::SIZE));
+            (*next).kmiri_thread = Some(thread);
+            thread
+        }
+    };
+    // `pushfq; pop [prev.rflags]; push [next.rflags]; popfq`.
+    (*prev).rflags = read_rflags();
+    write_rflags((*next).rflags);
+    miri_switch_to(thread);
+    // Resumed at `switch_back`, through `switch_finish_hook`.
+    crate::process::switch_finish_hook();
+}
+
+/// A new kernel thread's start under KMiri: the end of `switch_to_inner`
+/// (`jmp switch_finish_hook`, which returns to `kernel_thread_bootstrap_stage1`),
+/// then stage 1 on the frame at `frame`.
+#[cfg(miri)]
+fn kmiri_kthread_start(frame: usize) {
+    // SAFETY: as the native switch tail, on the new task's stack.
+    unsafe { crate::process::switch_finish_hook() };
+    // SAFETY: `copy_thread` put the frame of `KernelThreadMechanism::__inner_create` there.
+    unsafe { kthread::kmiri_bootstrap_stage1(frame as *const TrapFrame) }
+}
+
 /// 保存上下文，然后切换进程，接着jmp到`switch_finish_hook`钩子函数
+#[cfg(not(miri))]
 #[unsafe(naked)]
 unsafe extern "sysv64" fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
     core::arch::naked_asm!(
@@ -1052,7 +1193,14 @@ unsafe extern "sysv64" fn ready_to_switch_to_user(
 ) -> ! {
     *(trapframe_vaddr as *mut TrapFrame) = trap_frame;
     compiler_fence(Ordering::SeqCst);
-    #[cfg(not(feature = "pvm"))]
+    // `swapgs`, then `ret_from_intr` on the trap frame (`kmiri_user.rs`).
+    #[cfg(miri)]
+    {
+        let _ = new_rip;
+        x86::bits64::segmentation::swapgs();
+        super::kmiri_user::run(trapframe_vaddr as *mut TrapFrame)
+    }
+    #[cfg(all(not(miri), not(feature = "pvm")))]
     asm!(
         "swapgs",
         "mov rsp, {trapframe_vaddr}",

@@ -9,6 +9,12 @@ pub mod fpu;
 pub mod init;
 pub mod interrupt;
 pub mod ipc;
+#[cfg(miri)]
+pub mod kmiri;
+#[cfg(miri)]
+mod kmiri_user;
+#[cfg(miri)]
+mod kmiri_uaccess;
 #[cfg(not(feature = "pvm"))]
 pub mod kexec;
 pub mod kprobe;
