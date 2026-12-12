@@ -191,8 +191,8 @@ debug = false
 # debug = true
 
 # KMiri: the instruction wrappers, with `cfg(miri)` branches that call KMiri's
-# primitives (probe: local copies; see ../../patches).
+# primitives (kmiri-patches/README.md).
 [patch.crates-io]
-x86 = { path = "../../patches/x86-0.52.0" }
-raw-cpuid = { path = "../../patches/raw-cpuid-11.5.0" }
-raw-cpuid-10 = { package = "raw-cpuid", path = "../../patches/raw-cpuid-10.7.0" }
+x86 = { path = "kmiri-patches/x86-0.52.0" }
+raw-cpuid = { path = "kmiri-patches/raw-cpuid-11.5.0" }
+raw-cpuid-10 = { package = "raw-cpuid", path = "kmiri-patches/raw-cpuid-10.7.0" }
