@@ -147,12 +147,57 @@ impl BootCallbacks for KmiriBootCallback {
 
 /// The BSP entry under KMiri, in place of `head.S`: like `head.S` it moves to
 /// the BSP idle stack (`movq head_stack_start, %rsp`) and enters the kernel there.
-/// The KMiri thread of the BSP's boot task (`kmiri_entry`).
-static BOOT_THREAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(usize::MAX);
+/// The KMiri thread of each CPU's boot task: the BSP's from `kmiri_entry`, an
+/// AP's from `ap_switch_stack`.
+static BOOT_THREADS: [core::sync::atomic::AtomicUsize; MAX_CPUS] =
+    [const { core::sync::atomic::AtomicUsize::new(usize::MAX) }; MAX_CPUS];
+const MAX_CPUS: usize = crate::mm::percpu::PerCpu::MAX_CPU_NUM as usize;
 
-/// The KMiri thread that `kmiri_entry` made for the BSP's boot task.
+/// The KMiri thread that this CPU's boot task runs on.
 pub(crate) fn boot_thread() -> usize {
-    BOOT_THREAD.load(core::sync::atomic::Ordering::Relaxed)
+    // SAFETY: the primitive only reads the number of the current CPU.
+    let cpu = unsafe { crate::arch::kmiri::kern_miri_current_cpu() };
+    BOOT_THREADS[cpu].load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The stack an AP starts on, in place of the temporary stack of
+/// `apu_boot.S`. Natively the APs use that one stack in turn; a KMiri CPU
+/// keeps the context it started with, so each AP has its own.
+const AP_BOOT_STACK_SIZE: usize = 0x8000;
+#[repr(align(4096))]
+struct ApBootStack([u8; AP_BOOT_STACK_SIZE]);
+static mut AP_BOOT_STACKS: [ApBootStack; MAX_CPUS - 1] =
+    [const { ApBootStack([0; AP_BOOT_STACK_SIZE]) }; MAX_CPUS - 1];
+
+/// The start-up IPI under KMiri, which does not run the real-mode code of
+/// `apu_boot.S`: the AP starts at `head`, where that code and `head.S`
+/// (`enter_head_from_ap_boot`) leave it in long mode.
+pub(in crate::arch::x86_64) fn start_ap(
+    cpu: crate::smp::cpu::ProcessorId,
+    head: fn(usize),
+) -> Result<(), system_error::SystemError> {
+    let cpu = cpu.data() as usize;
+    // SAFETY: the stack of this AP is used by nothing else.
+    unsafe {
+        let top = core::ptr::addr_of!(AP_BOOT_STACKS[cpu - 1]) as usize + AP_BOOT_STACK_SIZE;
+        crate::arch::kmiri::kern_miri_start_cpu(cpu, head, 0, top, AP_BOOT_STACK_SIZE);
+    }
+    Ok(())
+}
+
+/// `smp_init_switch_stack` under KMiri: the AP goes on at `stage1` on the
+/// stack of `size` bytes that ends at `top`, the kernel stack of its idle
+/// task, and never comes back.
+pub(in crate::arch::x86_64) fn ap_switch_stack(top: usize, size: usize, stage1: fn(usize)) -> ! {
+    // SAFETY: the idle task's stack is used by nothing else; nothing switches
+    // back to the start-up context.
+    unsafe {
+        let thread = miri_create_new_thread(stage1, 0, top, size);
+        let cpu = crate::arch::kmiri::kern_miri_current_cpu();
+        BOOT_THREADS[cpu].store(thread, core::sync::atomic::Ordering::Relaxed);
+        miri_switch_to(thread);
+    }
+    unreachable!("the start-up context of the AP was resumed");
 }
 
 pub fn kmiri_entry() -> ! {
@@ -162,7 +207,7 @@ pub fn kmiri_entry() -> ! {
     // returns, and nothing switches back to the current one.
     unsafe {
         let bsp = miri_create_new_thread(kmiri_kernel_main, 0, top, size);
-        BOOT_THREAD.store(bsp, core::sync::atomic::Ordering::Relaxed);
+        BOOT_THREADS[0].store(bsp, core::sync::atomic::Ordering::Relaxed);
         miri_switch_to(bsp);
     }
     unreachable!("the boot thread was resumed");

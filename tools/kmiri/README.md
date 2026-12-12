@@ -8,6 +8,7 @@ behavior in kernel code is reported where it happens.
   APIC, HPET, i8042, a 16550 at COM1, ACPI tables with the generic event
   device), the kernel command line, the link sections, and the user program
   as a script of system calls.
+- `kmiri-smp.toml`: the same with two CPUs (`run.sh tools/kmiri/kmiri-smp.toml`).
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
 - `run.sh`: builds the initramfs and runs the kernel under KMiri.
@@ -65,7 +66,9 @@ prints the same return values and the machine powers off.
 - Kernel stacks are 128 KiB (natively 32 KiB): the interpreter runs
   unoptimized frames, and 32 and 64 KiB overflow. The thread limit, which the
   kernel derives from the RAM and the stack size, is 32 with 128 MiB.
-- One CPU.
+- One CPU by default. With two (`kmiri-smp.toml`) the second CPU starts where
+  the start-up IPI and the real-mode code of `apu_boot.S` would take it, and
+  a CPU that is stopped at power-off spins instead of halting.
 - The root file system is the embedded initramfs; the console is `ttyS0`.
 - The general registers of an interrupt frame read 0; static keys are read,
   not patched; the user program takes no time.

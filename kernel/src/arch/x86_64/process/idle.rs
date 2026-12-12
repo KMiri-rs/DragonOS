@@ -34,7 +34,10 @@ impl ProcessManager {
                     }
                     #[cfg(not(feature = "pvm"))]
                     {
+                        #[cfg(not(miri))]
                         x86_64::instructions::interrupts::enable_and_hlt();
+                        #[cfg(miri)]
+                        crate::arch::kmiri::enable_and_hlt();
                         unsafe { CurrentIrqArch::interrupt_disable() };
                     }
                 }

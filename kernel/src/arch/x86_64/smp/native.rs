@@ -64,7 +64,34 @@ unsafe extern "C" fn smp_ap_start() -> ! {
     };
     compiler_fence(core::sync::atomic::Ordering::SeqCst);
     let v = ApStartStackInfo { vaddr };
+    #[cfg(miri)]
+    crate::arch::x86_64::init::kmiri::ap_switch_stack(
+        v.vaddr,
+        crate::process::KernelStack::SIZE - 16,
+        kmiri_ap_stage1,
+    );
+    #[cfg(not(miri))]
     smp_init_switch_stack(&v);
+}
+
+/// Where a start-up IPI takes an AP under KMiri: what `apu_boot.S` and
+/// `head.S` (`enter_head_from_ap_boot`) do that the kernel depends on, the
+/// page table root from `__APU_START_CR3`, and then `smp_ap_start`.
+#[cfg(miri)]
+fn kmiri_ap_head(_: usize) {
+    // SAFETY: the BSP stored the root of the idle address space there before
+    // it started this AP (`prepare_native_ap_root`).
+    unsafe {
+        x86::controlregs::cr3_write(__APU_START_CR3);
+        smp_ap_start();
+    }
+}
+
+/// `smp_ap_start_stage1` as the entry of the KMiri thread on the idle stack.
+#[cfg(miri)]
+fn kmiri_ap_stage1(_: usize) {
+    // SAFETY: called once on each AP, on its idle task's stack.
+    unsafe { smp_ap_start_stage1() }
 }
 
 #[unsafe(naked)]
@@ -125,8 +152,14 @@ impl X86_64SMPArch {
     }
 
     pub(super) fn start_native_cpu(cpu_id: ProcessorId) -> Result<(), SystemError> {
-        Self::copy_smp_start_code();
-        super::startup::send_startup(cpu_id, (Self::SMP_CODE_START >> 12) as u8)
+        // KMiri has no real-mode code to copy and to send the AP to.
+        #[cfg(miri)]
+        return crate::arch::x86_64::init::kmiri::start_ap(cpu_id, kmiri_ap_head);
+        #[cfg(not(miri))]
+        {
+            Self::copy_smp_start_code();
+            super::startup::send_startup(cpu_id, (Self::SMP_CODE_START >> 12) as u8)
+        }
     }
 }
 

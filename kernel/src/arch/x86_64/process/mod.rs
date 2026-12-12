@@ -1271,11 +1271,14 @@ pub(crate) fn stop_this_cpu() -> ! {
     // from the panic path, including memory exhaustion with interrupts
     // disabled. Every wakeup must not print or allocate memory again.
     loop {
-        #[cfg(not(feature = "pvm"))]
+        #[cfg(all(not(feature = "pvm"), not(miri)))]
         unsafe {
             asm!("hlt", options(nomem, nostack, preserves_flags));
         }
-        #[cfg(feature = "pvm")]
+        // KMiri has no halt with interrupts off that never ends (its halt
+        // waits for an interrupt, and not inside a handler): the stopped CPU
+        // spins, as under PVM, which lets the other CPUs run.
+        #[cfg(any(feature = "pvm", miri))]
         core::hint::spin_loop();
     }
 }

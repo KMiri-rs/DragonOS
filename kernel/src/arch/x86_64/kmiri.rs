@@ -28,10 +28,29 @@ extern "Rust" {
     ) -> usize;
     /// Suspends the current KMiri thread and resumes `thread` on this CPU.
     pub(crate) fn miri_switch_to(thread: usize);
+    /// Starts CPU `cpu`, which is stopped, at `func(arg)` on the stack
+    /// `stack_end - stack_size..stack_end`.
+    pub(crate) fn kern_miri_start_cpu(
+        cpu: usize,
+        func: fn(usize),
+        arg: usize,
+        stack_end: usize,
+        stack_size: usize,
+    );
+    /// The number of the CPU that runs this.
+    pub(crate) fn kern_miri_current_cpu() -> usize;
+    /// Turns interrupts on and halts the CPU until one is pending.
+    fn kern_miri_halt();
 }
 
 /// RFLAGS.IF.
 const RFLAGS_IF: usize = 1 << 9;
+
+/// `sti; hlt`: interrupts are on, and the CPU halts until one is pending.
+pub fn enable_and_hlt() {
+    // SAFETY: the primitive touches no memory of the kernel.
+    unsafe { kern_miri_halt() }
+}
 
 /// `pushfq; pop`: of RFLAGS only IF is modelled (bit 1 always reads as 1).
 #[inline]
