@@ -553,6 +553,8 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
     ) -> (PhysAddr, PageFrameCount) {
         let zone = Self::zone_for(physical, MIN_ORDER);
         assert!(self.zone_free(zone) >= self.floor(zone, level));
+        #[cfg(miri)]
+        crate::arch::kmiri::pages_born(physical.data(), count.data());
         (physical, count)
     }
 
@@ -1064,6 +1066,9 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
         } else if class == FramePlacement::Movable {
             self.metadata_from_movable = self.metadata_from_movable.saturating_add(1);
         }
+        // The page leaves the free pool for good: buddy metadata.
+        #[cfg(miri)]
+        crate::arch::kmiri::pages_born(base.data(), 1);
         core::ptr::write_bytes(
             A::phys_2_virt(base).unwrap().as_ptr::<u8>(),
             0,
@@ -2108,6 +2113,8 @@ impl<A: MemoryManagementArch> FrameAllocator for BuddyAllocator<A> {
         }
         let order = (order + MIN_ORDER) as u8;
         // debug!("free: base={:?}, count={:?}", base, count);
+        #[cfg(miri)]
+        crate::arch::kmiri::pages_died(base.data(), 1 << (order as usize - MIN_ORDER));
         self.buddy_free(base, order);
     }
 
