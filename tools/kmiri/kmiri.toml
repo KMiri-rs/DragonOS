@@ -276,6 +276,8 @@ expect = "6"
 [[user.step]]
 check = "$buf+128"
 data = "hello\n"
+[[user.step]]   # the program computes for 20 ms: timer interrupts arrive from user mode
+run = "20000000"
 [[user.step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL), as `poweroff -f`
 nr = 169
 args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]

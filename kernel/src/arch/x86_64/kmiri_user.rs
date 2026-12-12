@@ -39,13 +39,77 @@ const KERNEL_DS: u16 = 0x10;
 pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
     ret_from_intr(frame);
     loop {
+        user_mode(frame);
         let mut out = [0usize; 7];
         match kern_miri_user_step((*frame).rax as usize, &mut out) {
             0 => syscall(frame, out),
             1 => page_fault(frame, out),
+            // The program ran for a while: the interrupts that became
+            // pending arrive in `user_mode`.
+            2 => {}
             kind => panic!("KMiri: unknown user step {kind}"),
         }
     }
+}
+
+/// The frame of the user program while the CPU is in user mode, where an
+/// interrupt enters the kernel with that frame.
+static USER_MODE: core::sync::atomic::AtomicPtr<TrapFrame> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+/// User mode between two steps of the user program: `iretq`/`sysretq` gave it
+/// the user's RFLAGS, with interrupts on, so the interrupts that are pending
+/// arrive now, each from user mode (`irq_from_user`). The program itself takes
+/// no time.
+unsafe fn user_mode(frame: *mut TrapFrame) {
+    use core::sync::atomic::Ordering;
+    loop {
+        USER_MODE.store(frame, Ordering::Release);
+        sti();
+        // An interrupt that is pending is delivered here.
+        cli();
+        if !USER_MODE.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() {
+            // None arrived.
+            return;
+        }
+    }
+}
+
+/// For the interrupt gate: the frame of the user program if the interrupt
+/// arrives in user mode, i.e. on the kernel stack of the task whose program is
+/// in `user_mode`. The CPU is in kernel mode from then on.
+pub(super) fn take_user_frame() -> Option<*mut TrapFrame> {
+    use core::sync::atomic::Ordering;
+    let frame = USER_MODE.load(Ordering::Acquire);
+    let stack = |addr: usize| addr & !(crate::process::KernelStack::SIZE - 1);
+    if frame.is_null() || stack(frame as usize) != stack(super::kmiri::rsp()) {
+        return None;
+    }
+    USER_MODE
+        .compare_exchange(frame, core::ptr::null_mut(), Ordering::AcqRel, Ordering::Acquire)
+        .ok()
+}
+
+/// `irq_handler<vector>` entered from user mode, then `ret_from_intr`: the
+/// frame is the user program's (`push -1`, `save_all_regs!` with the user's
+/// DS and ES, the kernel's loaded), `x86_64_do_irq` does the `swapgs`, and the
+/// way back is the one to user mode.
+///
+/// # Safety
+///
+/// `frame` is the frame `take_user_frame` returned for this interrupt.
+pub(super) unsafe fn irq_from_user(frame: *mut TrapFrame, vector: u8) {
+    let f = &mut *frame;
+    f.errcode = u64::MAX;
+    f.cs = USER_CS.bits() as u64;
+    f.ss = USER_DS.bits() as u64;
+    f.rflags |= 1 << 9;
+    f.es = x86::segmentation::es().bits() as u64;
+    f.ds = x86::segmentation::ds().bits() as u64;
+    x86::segmentation::load_ds(SegmentSelector::from_raw(KERNEL_DS));
+    x86::segmentation::load_es(SegmentSelector::from_raw(KERNEL_DS));
+    super::interrupt::entry::kmiri_do_irq(f, vector as u32);
+    ret_from_intr(frame);
 }
 
 /// `ret_from_intr` (and `ret_from_exception`), then `Restore_all`: the
