@@ -183,7 +183,7 @@ pub unsafe fn cr4() -> Cr4 {
 /// Needs CPL 0.
 pub unsafe fn cr4_write(val: Cr4) {
     #[cfg(miri)]
-    return crate::kmiri::set_reg(crate::kmiri::CR, 4, val.bits() as u64);
+    return crate::kmiri::set_cr4(val.bits() as u64);
     asm!("mov {0}, %cr4", in(reg) val.bits, options(att_syntax));
 }
 

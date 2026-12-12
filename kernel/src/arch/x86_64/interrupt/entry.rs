@@ -289,6 +289,16 @@ interrupt_handler!(253);
 interrupt_handler!(254);
 interrupt_handler!(255);
 
+/// `x86_64_do_irq`, for the entry from user mode (`kmiri_user.rs`).
+///
+/// # Safety
+///
+/// As `x86_64_do_irq`.
+#[cfg(miri)]
+pub(in crate::arch::x86_64) unsafe fn kmiri_do_irq(frame: &mut super::TrapFrame, vector: u32) {
+    super::handle::x86_64_do_irq(frame, vector)
+}
+
 /// Under KMiri, the gate of interrupt vector `vector` that
 /// `arch_setup_interrupt_gate` sets (`irq_handler<vector>`), with the
 /// `ret_from_intr` it returns through (`entry.S`), translated into Rust. KMiri
@@ -298,6 +308,13 @@ interrupt_handler!(255);
 pub(in crate::arch::x86_64) extern "Rust" fn kmiri_irq_gate(vector: u8) {
     use crate::arch::process::table::{KERNEL_CS, KERNEL_DS};
     use crate::arch::x86_64::kmiri;
+
+    // An interrupt that arrives while the user program runs enters from user
+    // mode, with the program's frame.
+    if let Some(frame) = crate::arch::x86_64::kmiri_user::take_user_frame() {
+        // SAFETY: the frame of the user program this CPU was running.
+        return unsafe { crate::arch::x86_64::kmiri_user::irq_from_user(frame, vector) };
+    }
 
     // The interrupt frame (`push -1`, `save_all_regs!`) of interrupted kernel
     // code: KMiri does not model the general registers, which read 0 here;

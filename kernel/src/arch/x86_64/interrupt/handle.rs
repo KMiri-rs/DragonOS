@@ -23,7 +23,12 @@ pub(super) unsafe extern "C" fn x86_64_do_irq(trap_frame: &mut TrapFrame, vector
     check_fatal_stop(vector);
     let from_user = trap_frame.is_from_user();
     if from_user {
+        #[cfg(not(miri))]
         x86_64::registers::segmentation::GS::swap();
+        // KMiri: the same instruction, from the crate whose wrappers call
+        // KMiri's primitives.
+        #[cfg(miri)]
+        x86::bits64::segmentation::swapgs();
         crate::rcu::user_exit();
     }
     dispatch_irq(trap_frame, vector);
