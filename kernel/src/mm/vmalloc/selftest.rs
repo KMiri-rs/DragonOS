@@ -841,6 +841,8 @@ fn retirement_fifo() -> bool {
                 next_retired: 0,
                 #[cfg(target_arch = "x86_64")]
                 teardown_observer: None,
+                #[cfg(miri)]
+                kmiri_vmap: false,
             })
         }
     }

@@ -137,6 +137,8 @@ impl<MMA: MemoryManagementArch> FrameAllocator for BumpAllocator<MMA> {
                 self.offset = offset + count.data() * MMA::PAGE_SIZE;
 
                 let r = (PhysAddr(res_page_phys), count);
+                #[cfg(miri)]
+                crate::arch::kmiri::pages_born(r.0.data(), r.1.data());
                 self.ensure_early_mapping(r.0, r.1);
                 return Some(r);
             }
