@@ -100,8 +100,11 @@ impl ProcessManager {
     ///
     /// 请注意，该函数只是于辅助bsp核心的idle进程初始化
     fn stack_ptr() -> VirtAddr {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         return VirtAddr::new(x86::current::registers::rsp() as usize);
+        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/insn.rs`).
+        #[cfg(all(target_arch = "x86_64", miri))]
+        return VirtAddr::new(crate::arch::x86_64::insn::rsp());
 
         #[cfg(target_arch = "riscv64")]
         {
