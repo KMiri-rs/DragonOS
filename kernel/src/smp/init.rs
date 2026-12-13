@@ -47,9 +47,14 @@ pub fn smp_ap_start_stage2() -> ! {
 /// future hotplug protocol explicitly resets the CPU.
 #[cfg(not(all(target_arch = "x86_64", feature = "pvm")))]
 fn park_failed_ap() -> ! {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     loop {
         unsafe { x86::halt() };
+    }
+    // KMiri: the arch layer's `hlt` (`arch/kmiri/insn.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    loop {
+        crate::arch::x86_64::insn::hlt();
     }
 
     #[cfg(target_arch = "riscv64")]
