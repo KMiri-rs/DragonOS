@@ -77,7 +77,7 @@ impl EarlyIoRemapPages {
             // 清空数据
             self.pages[index].zero();
 
-            let p = &self.pages[index] as *const EarlyRemapPage as usize;
+            let p = core::ptr::addr_of_mut!(self.pages[index]) as usize;
             let vaddr = VirtAddr::new(p);
             assert!(vaddr.check_aligned(MMArch::PAGE_SIZE));
             return Some(vaddr);

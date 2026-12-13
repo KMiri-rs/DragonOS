@@ -311,7 +311,7 @@ impl<'a, P: AllocablePage> SCAllocator<'a, P> {
 
         // Figure out which page we are on and construct a reference to it
         // TODO: The linked list will have another &mut reference
-        let slab_page = unsafe { mem::transmute::<VAddr, &'a mut P>(page) };
+        let slab_page = unsafe { &mut *(page as *mut P) };
         let new_layout = unsafe { Layout::from_size_align_unchecked(self.size, layout.align()) };
 
         let old_state = slab_page.page_state();
