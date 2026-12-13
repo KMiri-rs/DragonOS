@@ -1196,7 +1196,13 @@ impl Futex {
         unsafe { Self::arch_read_user_u32_nofault(uaddr.as_ptr::<u32>()) }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn arch_read_user_u32_nofault(uaddr: *const u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_load(uaddr).map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn arch_read_user_u32_nofault(uaddr: *const u32) -> Result<u32, SystemError> {
         let mut value = 0usize;
         let mut fault = 0usize;
@@ -1303,7 +1309,18 @@ impl Futex {
         unsafe { Self::arch_futex_cmpxchg_nofault(uaddr.as_ptr::<u32>(), expected, new) }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn arch_futex_cmpxchg_nofault(
+        uaddr: *mut u32,
+        expected: u32,
+        new: u32,
+    ) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_cmpxchg(uaddr, expected, new)
+            .map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn arch_futex_cmpxchg_nofault(
         uaddr: *mut u32,
         mut expected: u32,
@@ -1842,7 +1859,13 @@ impl Futex {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn futex_atomic_xchg_nofault(uaddr: *mut u32, value: u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_rmw(uaddr, |_| value).map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn futex_atomic_xchg_nofault(
         uaddr: *mut u32,
         mut value: u32,
@@ -1872,7 +1895,14 @@ impl Futex {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn futex_atomic_xadd_nofault(uaddr: *mut u32, value: u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_rmw(uaddr, |old| old.wrapping_add(value))
+            .map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn futex_atomic_xadd_nofault(
         uaddr: *mut u32,
         mut value: u32,
@@ -1902,7 +1932,14 @@ impl Futex {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn futex_atomic_cmpxchg_or_nofault(uaddr: *mut u32, oparg: u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_rmw(uaddr, |old| old | oparg)
+            .map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn futex_atomic_cmpxchg_or_nofault(
         uaddr: *mut u32,
         oparg: u32,
@@ -1943,7 +1980,14 @@ impl Futex {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn futex_atomic_cmpxchg_and_nofault(uaddr: *mut u32, oparg: u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_rmw(uaddr, |old| old & oparg)
+            .map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn futex_atomic_cmpxchg_and_nofault(
         uaddr: *mut u32,
         oparg: u32,
@@ -1984,7 +2028,14 @@ impl Futex {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    // KMiri: the assembly below, translated into Rust (`arch/kmiri/uaccess.rs`).
+    #[cfg(all(target_arch = "x86_64", miri))]
+    unsafe fn futex_atomic_cmpxchg_xor_nofault(uaddr: *mut u32, oparg: u32) -> Result<u32, SystemError> {
+        crate::arch::x86_64::uaccess::futex_rmw(uaddr, |old| old ^ oparg)
+            .map_err(|_| SystemError::EFAULT)
+    }
+
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     unsafe fn futex_atomic_cmpxchg_xor_nofault(
         uaddr: *mut u32,
         oparg: u32,
