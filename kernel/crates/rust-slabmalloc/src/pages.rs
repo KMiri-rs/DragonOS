@@ -280,6 +280,13 @@ pub struct ObjectPage<'a> {
 
     /// A bit-field to track free/allocated memory within `data`.
     pub(crate) bitfield: [AtomicU64; 8],
+
+    /// The objects in `data` are written by their owners, through the
+    /// addresses that `allocate` hands out, while the page lists hold a
+    /// `&mut ObjectPage` to the whole page. So a `&mut ObjectPage` is not the
+    /// only way to its page: the type is `!Unpin`, for which `&mut` does not
+    /// promise that.
+    _aliased: core::marker::PhantomPinned,
 }
 impl<'a> ObjectPage<'a> {
     pub fn new() -> Box<ObjectPage<'a>> {
