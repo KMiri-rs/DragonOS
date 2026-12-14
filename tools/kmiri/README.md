@@ -6,8 +6,8 @@ behavior in kernel code is reported where it happens.
 
 - `kmiri.toml`: the KMiri machine (128 MiB of RAM, one CPU with a TLB, local
   APIC, I/O APIC, HPET, i8042, a 16550 at COM1, q35's ACPI tables and power
-  management registers), the kernel command line, the link sections, and the
-  user program as a script of system calls.
+  management registers, and a CMOS real-time clock), the kernel command line,
+  the link sections, and the user program as a script of system calls.
 - `kmiri-smp.toml`: the same with two CPUs (`run.sh tools/kmiri/kmiri-smp.toml`).
 - `kmiri-blk.toml`: the machine closest to the native default
   (`run.sh tools/kmiri/kmiri-blk.toml`): two CPUs, 256 MiB, a PCI bus with a
@@ -141,6 +141,11 @@ network device; under KMiri the disk root configurations have both, with
   finishes too, slowly (close to 3 hours for its debugfs read) and with the
   same three warnings as natively, and the `kthread` selftest has not
   finished within 3 hours.
+- The real-time clock starts at 2000-01-01 00:00:00 UTC, KMiri's start under
+  isolation, so that a run is reproducible: the kernel logs `Setting system
+  clock to 2000-01-01 00:00:00 UTC`. Natively QEMU starts it from the host's
+  time. With `-Zmiri-disable-isolation` KMiri starts it from the host's time
+  too, and `base` in `[rtc]` sets the start.
 - With the root on a disk the machine has 256 MiB: the kernel then starts
   more kernel threads than the 32 that 128 MiB allow.
 - The general registers of an interrupt frame read 0; static keys are read,
