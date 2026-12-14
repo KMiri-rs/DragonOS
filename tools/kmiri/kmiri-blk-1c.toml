@@ -67,6 +67,10 @@ trace = false
 [acpi]
 hardware_reduced = false
 
+# q35 has an MC146818 real-time clock with CMOS memory in its ICH9 LPC
+# bridge, from which the kernel takes its wall clock at boot natively.
+[rtc]
+
 # The root file system, as natively by default: FAT32 in an MBR partition of
 # a virtio block device on PCI (tools/run-qemu.sh: -device virtio-blk-pci).
 [pci]

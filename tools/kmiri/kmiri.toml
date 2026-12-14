@@ -65,6 +65,10 @@ trace = false
 [acpi]
 hardware_reduced = false
 
+# q35 has an MC146818 real-time clock with CMOS memory in its ICH9 LPC
+# bridge, from which the kernel takes its wall clock at boot natively.
+[rtc]
+
 # The exception table (link.lds: `__start___ex_table`/`__stop___ex_table`).
 [[link_section]]
 name = "__ex_table"
