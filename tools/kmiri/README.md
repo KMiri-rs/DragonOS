@@ -139,8 +139,8 @@ network device; under KMiri the disk root configurations have both, with
   the other CPU in a `sched_yield` loop waits forever (the `vmalloc` and
   `cpu_buffer` selftests). With 0.01 these finish; the `rcu` selftest
   finishes too, slowly (close to 3 hours for its debugfs read) and with the
-  same three warnings as natively, and the `kthread` selftest has not
-  finished within 3 hours.
+  same three warnings as natively, and the `kthread` selftest finishes
+  too, in close to 4 hours, with `status=ok`.
 - The real-time clock starts at 2000-01-01 00:00:00 UTC, KMiri's start under
   isolation, so that a run is reproducible: the kernel logs `Setting system
   clock to 2000-01-01 00:00:00 UTC`. Natively QEMU starts it from the host's
