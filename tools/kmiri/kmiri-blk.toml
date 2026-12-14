@@ -297,8 +297,9 @@ run = "20000000"
 nr = 169
 args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
 
-# Two CPUs, as natively by default (run-qemu.sh: -smp 2).
+# Two CPUs, as natively by default (run-qemu.sh: -smp 2); switch_rate as in
+# kmiri-smp.toml.
 [smp]
 num_cpus = 2
-switch_rate = 0.0
+switch_rate = 0.01
 seed = 0
