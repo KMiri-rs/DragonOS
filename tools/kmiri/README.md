@@ -11,8 +11,9 @@ behavior in kernel code is reported where it happens.
 - `kmiri-smp.toml`: the same with two CPUs (`run.sh tools/kmiri/kmiri-smp.toml`).
 - `kmiri-blk.toml`: the machine closest to the native default
   (`run.sh tools/kmiri/kmiri-blk.toml`): two CPUs, 256 MiB, a PCI bus with a
-  virtio block device and a virtio entropy device, and the root file system
-  on the disk (FAT32 in an MBR partition) instead of the initramfs.
+  virtio block device, a virtio entropy device, a virtio console (`hvc0`, the
+  console) and a virtio network device, and the root file system on the disk
+  (FAT32 in an MBR partition) instead of the initramfs.
 - `kmiri-blk-1c.toml`: `kmiri-blk.toml` with one CPU.
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
@@ -109,7 +110,9 @@ Natively (`make all ARCH=x86_64 KERNEL_FEATURES=initram` in `kernel/` with
 prints the same return values and the machine powers off. For the disk root:
 `make all ARCH=x86_64` and QEMU with `-smp 2 -append "rw console=ttyS0" -drive
 id=disk,file=tools/kmiri/out/disk.img,if=none,format=raw -device
-virtio-blk-pci,drive=disk`.
+virtio-blk-pci,drive=disk`. These native runs have no virtio console and no
+network device; under KMiri the disk root configurations have both, with
+`console=/dev/hvc0`, and the steps return the same.
 
 ## How the run differs from a native one
 
@@ -122,9 +125,13 @@ virtio-blk-pci,drive=disk`.
   halting.
 - The root file system is the embedded initramfs by default; `kmiri-blk.toml`
   has the native default, a FAT32 partition on a virtio block device.
-- The console is `ttyS0`. Natively it is `hvc0`, a virtio console. KMiri
-  has virtio consoles and network devices on PCI, but these configurations do
-  not attach them; it has no xHCI controller.
+- The console is `ttyS0` except with the root on a disk. Natively it is
+  `hvc0`, a virtio console, which `kmiri-blk.toml` and `kmiri-blk-1c.toml`
+  attach with the native network device (virtio-net on PCI). Natively the
+  network device is on a QEMU user-mode network; KMiri has none, so the frames
+  the kernel sends are dropped and none arrive. KMiri has no xHCI controller,
+  PCI bridge, PCI Express root port or vsock device, which the native machine
+  also has (the vsock device where the host has vhost-vsock).
 - With two CPUs KMiri runs one at a time, whereas natively both run at once:
   it moves execution to the other CPU where one spins or halts, and at the end
   of a basic block with probability `switch_rate = 0.01` (KMiri's default).

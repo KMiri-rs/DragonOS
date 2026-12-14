@@ -1,9 +1,8 @@
 # DragonOS under KMiri with the root file system on a disk, as natively by default (README.md).
 page_table = true
-# The kernel command line (QEMU -append). Natively the nographic console is
-# /dev/hvc0 (virtio-console); KMiri has no virtio-console, and DragonOS also
-# runs with console=ttyS0 (tools/run-cloud-hypervisor.sh).
-cmdline = "rw console=ttyS0"
+# The kernel command line (QEMU -append), as tools/run-qemu.sh makes it for a
+# nographic run: the console is /dev/hvc0, the virtio console below.
+cmdline = "console=/dev/hvc0 rw"
 kernel_code_in_linear_map = true
 # 256 MiB: the kernel derives its thread limit from the RAM and the stack size
 # (32 threads with 128 MiB, see README.md), and with the PCI devices it starts
@@ -75,6 +74,18 @@ file = "out/disk.img"
 
 [[virtio_rng_pci]]
 slot = 2
+
+# The console and the network device of the native machine (tools/run-qemu.sh:
+# -device virtio-serial -device virtconsole; -device virtio-net-pci,vectors=5
+# on a QEMU user-mode network, which KMiri does not have: without a peer the
+# frames the kernel sends are dropped and none arrive).
+[[virtio_console_pci]]
+slot = 3
+
+[[virtio_net_pci]]
+slot = 4
+vectors = 5
+peer = "none"
 
 
 # The exception table (link.lds: `__start___ex_table`/`__stop___ex_table`).
