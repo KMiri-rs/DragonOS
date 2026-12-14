@@ -125,11 +125,15 @@ virtio-blk-pci,drive=disk`.
 - The console is `ttyS0`. Natively it is `hvc0`, a virtio console. KMiri
   has virtio consoles and network devices on PCI, but these configurations do
   not attach them; it has no xHCI controller.
-- With two CPUs KMiri moves execution to the other CPU only where one spins or
-  halts (`switch_rate = 0`), whereas natively both run at once. Kernel code
-  that waits for a thread on the other CPU in a `sched_yield` loop then waits
-  forever (the `vmalloc` and `cpu_buffer` selftests); with
-  `switch_rate = 0.01` they finish.
+- With two CPUs KMiri runs one at a time, whereas natively both run at once:
+  it moves execution to the other CPU where one spins or halts, and at the end
+  of a basic block with probability `switch_rate = 0.01` (KMiri's default).
+  With `switch_rate = 0` (nowhere else) kernel code that waits for a thread on
+  the other CPU in a `sched_yield` loop waits forever (the `vmalloc` and
+  `cpu_buffer` selftests). With 0.01 these finish; the `rcu` selftest
+  finishes too, slowly (close to 3 hours for its debugfs read) and with the
+  same three warnings as natively, and the `kthread` selftest has not
+  finished within 3 hours.
 - With the root on a disk the machine has 256 MiB: the kernel then starts
   more kernel threads than the 32 that 128 MiB allow.
 - The general registers of an interrupt frame read 0; static keys are read,

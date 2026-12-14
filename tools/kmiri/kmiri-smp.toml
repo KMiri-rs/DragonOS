@@ -283,8 +283,9 @@ nr = 169
 args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
 
 # Two CPUs, as natively by default (tools/run-qemu.sh: -smp 2). KMiri switches
-# between them where one spins or halts (switch_rate = 0: nowhere else).
+# between them where one spins or halts, and at the end of a basic block with
+# probability switch_rate (KMiri's default).
 [smp]
 num_cpus = 2
-switch_rate = 0.0
+switch_rate = 0.01
 seed = 0
