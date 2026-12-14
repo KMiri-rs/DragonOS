@@ -62,7 +62,10 @@ trace = false
 # writes of CR3 and CR4 to the flushes.
 [tlb]
 
+# q35's ACPI tables and the power management registers of its ICH9 LPC
+# bridge, whose PM timer the kernel takes as its clocksource natively.
 [acpi]
+hardware_reduced = false
 
 # The root file system, as natively by default: FAT32 in an MBR partition of
 # a virtio block device on PCI (tools/run-qemu.sh: -device virtio-blk-pci).

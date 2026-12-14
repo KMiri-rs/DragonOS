@@ -5,9 +5,9 @@ interpreter, from its entry to its init program and back, so that undefined
 behavior in kernel code is reported where it happens.
 
 - `kmiri.toml`: the KMiri machine (128 MiB of RAM, one CPU with a TLB, local
-  APIC, I/O APIC, HPET, i8042, a 16550 at COM1, ACPI tables with the generic
-  event device), the kernel command line, the link sections, and the user
-  program as a script of system calls.
+  APIC, I/O APIC, HPET, i8042, a 16550 at COM1, q35's ACPI tables and power
+  management registers), the kernel command line, the link sections, and the
+  user program as a script of system calls.
 - `kmiri-smp.toml`: the same with two CPUs (`run.sh tools/kmiri/kmiri-smp.toml`).
 - `kmiri-blk.toml`: the machine closest to the native default
   (`run.sh tools/kmiri/kmiri-blk.toml`): two CPUs, 256 MiB, a PCI bus with a
