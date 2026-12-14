@@ -181,7 +181,7 @@ impl KernelCmdlineParameter {
 
 #[derive(Debug)]
 pub struct KernelCmdlineArg {
-    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    /// `force_mut` writes these statics: the cell makes them mutable statics (a static without one may be read-only).
     pub _interior: core::cell::UnsafeCell<()>,
     name: &'static str,
     value: bool,
@@ -203,7 +203,7 @@ impl KernelCmdlineArg {
 }
 
 pub struct KernelCmdlineKV {
-    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    /// `force_mut` writes these statics: the cell makes them mutable statics (a static without one may be read-only).
     pub _interior: core::cell::UnsafeCell<()>,
     pub name: &'static str,
     pub value: Option<CString>,
@@ -214,7 +214,7 @@ pub struct KernelCmdlineKV {
 
 /// 在内存管理初始化之前的KV参数
 pub struct KernelCmdlineEarlyKV {
-    /// F4 workaround (KMiri probe only): `force_mut` writes these statics.
+    /// `force_mut` writes these statics: the cell makes them mutable statics (a static without one may be read-only).
     pub _interior: core::cell::UnsafeCell<()>,
     pub name: &'static str,
     pub value: [u8; Self::VALUE_MAX_LEN],
@@ -594,11 +594,11 @@ impl KernelCmdlineManager {
     }
 }
 
-// F4 workaround (KMiri probe only).
+// The cell makes the type !Sync; the statics are written only while the command line is parsed in the early boot, before other CPUs start.
 unsafe impl Sync for KernelCmdlineArg {}
 
-// F4 workaround (KMiri probe only).
+// The cell makes the type !Sync; the statics are written only while the command line is parsed in the early boot, before other CPUs start.
 unsafe impl Sync for KernelCmdlineKV {}
 
-// F4 workaround (KMiri probe only).
+// The cell makes the type !Sync; the statics are written only while the command line is parsed in the early boot, before other CPUs start.
 unsafe impl Sync for KernelCmdlineEarlyKV {}

@@ -33,11 +33,18 @@ here calls), the
 allocators telling KMiri which memory they hand out (`arch::kmiri`), the
 kernel stack size, the static keys, the futex accesses to user memory and
 three instructions outside the arch layer, which call the arch layer's
-translations. Changes without `cfg(miri)` work around undefined behavior that
-KMiri reports early in the boot (writes through shared references in
-`init/cmdline.rs`, `kset.rs` and `serial8250`, the slab allocator's `&mut`
-to pages whose objects are in use, a reference past the end of `__ex_table`),
-so that the run reaches the rest of the kernel.
+translations. Changes without `cfg(miri)` apply to the native build as well
+(its `.text` is 0.2% larger than upstream's):
+- they work around undefined behavior that KMiri reports early in the boot, so
+  that the run reaches the rest of the kernel: writes through shared
+  references to the command line parameters (`init/cmdline.rs`, with the
+  `loglevel` parameter in `debug/klog/loglevel.rs`), to a `KSet`
+  (`driver/base/kset.rs`), to the 8250 serial port (`serial8250`) and to the
+  early remap pages (`mm/no_init.rs`); the slab allocator's `&mut` to pages
+  whose objects are in use (`rust-slabmalloc`); a reference past the end of
+  `__ex_table` (`exception/extable.rs`);
+- `libs/align.rs` uses `NonNull` in place of `core::ptr::Unique`, which the
+  newer toolchain no longer has.
 
 ## Requirements
 
@@ -115,9 +122,14 @@ virtio-blk-pci,drive=disk`.
   halting.
 - The root file system is the embedded initramfs by default; `kmiri-blk.toml`
   has the native default, a FAT32 partition on a virtio block device.
-- The console is `ttyS0`. Natively it is `hvc0`, a virtio console, which
-  KMiri does not have; nor does it have the virtio network device and the
-  xHCI controller of the native machine.
+- The console is `ttyS0`. Natively it is `hvc0`, a virtio console. KMiri
+  has virtio consoles and network devices on PCI, but these configurations do
+  not attach them; it has no xHCI controller.
+- With two CPUs KMiri moves execution to the other CPU only where one spins or
+  halts (`switch_rate = 0`), whereas natively both run at once. Kernel code
+  that waits for a thread on the other CPU in a `sched_yield` loop then waits
+  forever (the `vmalloc` and `cpu_buffer` selftests); with
+  `switch_rate = 0.01` they finish.
 - With the root on a disk the machine has 256 MiB: the kernel then starts
   more kernel threads than the 32 that 128 MiB allow.
 - The general registers of an interrupt frame read 0; static keys are read,
