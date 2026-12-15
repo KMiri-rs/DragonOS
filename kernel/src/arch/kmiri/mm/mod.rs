@@ -3,7 +3,6 @@
 pub mod barrier;
 #[path = "../../x86_64/mm/bump.rs"]
 pub mod bump;
-#[path = "../../x86_64/mm/cache.rs"]
 pub(crate) mod cache;
 pub mod fault;
 #[path = "../../x86_64/mm/pkru.rs"]
