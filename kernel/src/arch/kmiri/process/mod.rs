@@ -64,28 +64,13 @@ fn user_return_entry() -> usize {
     return super::pvm::first_user_return as usize;
 }
 
-/// The BSP idle stack. Natively it is 32 KiB, the size of a kernel stack;
-/// under KMiri a kernel stack is larger (`KernelStack::SIZE`, see
-/// `process/kstack.rs`), and so is this one.
-#[allow(dead_code)]
-#[repr(align(131072))]
-union InitProcUnion {
-    /// 用于存放idle进程的内核栈
-    idle_stack: [u8; KernelStack::SIZE],
-}
-const _: () = assert!(core::mem::align_of::<InitProcUnion>() == KernelStack::ALIGN);
-
-#[link_section = ".data.init_proc_union"]
-#[no_mangle]
-static mut BSP_IDLE_STACK_SPACE: InitProcUnion = InitProcUnion {
-    idle_stack: [0; KernelStack::SIZE],
-};
-
 /// The address range of the BSP idle stack, on which `init/boot.rs` starts
 /// the BSP (natively `head.S` loads `head_stack_start` into RSP).
 pub(in crate::arch::x86_64) fn bsp_idle_stack_space() -> core::ops::Range<usize> {
-    let start = core::ptr::addr_of!(BSP_IDLE_STACK_SPACE) as usize;
-    start..start + core::mem::size_of::<InitProcUnion>()
+    // The stack itself is the generic one of `process/kstack.rs`.
+    let stack = &crate::process::BSP_IDLE_STACK_SPACE;
+    let start = core::ptr::from_ref(stack) as usize;
+    start..start + core::mem::size_of_val(stack)
 }
 
 /// x86 debug register primitives (ptrace hardware breakpoints).
