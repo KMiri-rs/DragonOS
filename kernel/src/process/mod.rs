@@ -50,7 +50,8 @@ pub use info::{ProcessBasicInfo, ProcessSignalInfo, ThreadInfo};
 pub use itimer::ProcessItimers;
 #[allow(unused_imports)]
 pub use kstack::KernelStack;
-#[cfg(target_arch = "loongarch64")]
+// KMiri: the arch layer starts the BSP on this stack (`arch/kmiri/init/native_bsp.rs`).
+#[cfg(any(target_arch = "loongarch64", miri))]
 pub(crate) use kstack::BSP_IDLE_STACK_SPACE;
 #[allow(unused_imports)]
 pub(crate) use manager::SchedChangeRequest;
