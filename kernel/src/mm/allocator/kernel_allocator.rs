@@ -162,7 +162,11 @@ impl KernelAllocator {
                 .map(|allocation| allocation.as_mut_ptr())
                 .unwrap_or_default()
         } else {
-            slab::allocate(layout, no_retry)
+            let pointer = slab::allocate(layout, no_retry);
+            // KMiri bookkeeping: the block the slab handed out is an object.
+            #[cfg(miri)]
+            let pointer = crate::arch::kmiri::object_born(pointer, layout);
+            pointer
         };
         if zeroed && !pointer.is_null() {
             core::ptr::write_bytes(pointer, 0, layout.size());
@@ -241,6 +245,9 @@ impl LocalAlloc for KernelAllocator {
         if allocator_select_condition(layout) {
             self.dealloc_large(ptr, layout)
         } else {
+            // KMiri bookkeeping: the object goes back to the slab.
+            #[cfg(miri)]
+            let ptr = crate::arch::kmiri::object_died(ptr, layout);
             slab::deallocate(ptr, layout)
         }
     }

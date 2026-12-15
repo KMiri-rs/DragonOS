@@ -4,6 +4,10 @@ use crate::{
 };
 
 #[cfg(target_arch = "x86_64")]
+// Under KMiri, which interprets the kernel instead of running it on a CPU, the
+// arch layer is `kmiri/`: the same interface, with each instruction of
+// `x86_64/` modelled by KMiri's primitives (`kmiri/mod.rs`).
+#[cfg_attr(miri, path = "kmiri/mod.rs")]
 pub mod x86_64;
 #[cfg(target_arch = "x86_64")]
 pub use self::x86_64::*; // 公开x86_64架构下的函数，使外界接口统一

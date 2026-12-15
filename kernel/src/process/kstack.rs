@@ -21,7 +21,8 @@ use crate::{
     process::ProcessControlBlock,
 };
 
-#[repr(C, align(32768))]
+#[cfg_attr(not(miri), repr(C, align(32768)))]
+#[cfg_attr(miri, repr(C, align(131072)))]
 #[derive(Debug)]
 pub(crate) struct StackBytes(UnsafeCell<MaybeUninit<[u8; KernelStack::SIZE]>>);
 
@@ -217,8 +218,19 @@ impl KernelStack {
         }
     }
 
+    #[cfg(not(miri))]
     pub const SIZE: usize = 0x8000;
+    #[cfg(not(miri))]
     pub const ALIGN: usize = 0x8000;
+    // Under KMiri every local of a frame is an allocation of its own inside the
+    // stack, without the inlining and copy elision of compiled code, so a call
+    // chain takes several times the stack: 32 KiB overflows while the BSP idle
+    // task is built (and 64 KiB while its PCB is built). Four times the native
+    // size, the least power of two that boots.
+    #[cfg(miri)]
+    pub const SIZE: usize = 0x20000;
+    #[cfg(miri)]
+    pub const ALIGN: usize = 0x20000;
 
     pub fn new() -> Result<Self, SystemError> {
         let stack = Self::allocate(None).map_err(|error| match error {

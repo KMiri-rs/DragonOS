@@ -39,7 +39,12 @@ fn slot(base: usize) -> &'static Slot {
 /// Never dereference a stack address or use the run queue to infer identity.
 #[inline(always)]
 pub(super) fn try_with_current(update: impl FnOnce(&AtomicUsize)) -> bool {
-    let base = x86::current::registers::rsp() as usize & !(KernelStack::ALIGN - 1);
+    #[cfg(not(miri))]
+    let rsp = x86::current::registers::rsp() as usize;
+    // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/insn.rs`).
+    #[cfg(miri)]
+    let rsp = crate::arch::x86_64::insn::rsp();
+    let base = rsp & !(KernelStack::ALIGN - 1);
     let Some(count) = slot(base).lookup(base) else {
         return false;
     };

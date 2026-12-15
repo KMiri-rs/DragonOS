@@ -10,7 +10,6 @@
 #![feature(c_void_variant)]
 #![feature(fn_align)]
 #![feature(linked_list_retain)]
-#![feature(ptr_internals)]
 #![feature(slice_pattern)]
 #![feature(slice_ptr_get)]
 #![feature(negative_impls)]
@@ -59,6 +58,13 @@ extern crate std;
 /// 导出x86_64架构相关的代码，命名为arch模块
 #[macro_use]
 mod arch;
+
+/// The BSP entry under KMiri (`arch/kmiri/init/boot.rs`), which the `kmiri`
+/// binary calls.
+#[cfg(miri)]
+pub fn kmiri_entry() -> ! {
+    arch::init::boot::kmiri_entry()
+}
 #[macro_use]
 mod libs;
 #[macro_use]

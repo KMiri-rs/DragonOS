@@ -402,6 +402,9 @@ pub(crate) struct AllocationRecord {
     next_retired: usize,
     #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
     teardown_observer: Option<Arc<crate::mm::tlb::selftest::Observer>>,
+    /// KMiri bookkeeping: the mapped range was announced (`vmap_born`).
+    #[cfg(miri)]
+    kmiri_vmap: bool,
 }
 
 /// Explicit owner; its handle needs no header in the mapped allocation.
@@ -694,6 +697,8 @@ fn allocate_record(
             next_retired: 0,
             #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
             teardown_observer: None,
+            #[cfg(miri)]
+            kmiri_vmap: false,
         })
     }?;
     // The guard also retires partial mappings on every fallible exit below.
@@ -802,6 +807,12 @@ fn allocate_record(
             raced_with_table_retirement,
         );
     }
+    // KMiri bookkeeping: the mapped pages are one block from now on.
+    #[cfg(miri)]
+    {
+        crate::arch::kmiri::vmap_born(result.mapped_start().data(), plan.pages * MMArch::PAGE_SIZE);
+        result.kmiri_vmap = true;
+    }
     Ok(result.record.take().unwrap())
 }
 
@@ -903,6 +914,11 @@ fn destroy(mut record: Box<AllocationRecord>) {
         task_context(),
         "raw vmalloc retirement requires task context"
     );
+    // KMiri bookkeeping: the block ends before its pages are unmapped.
+    #[cfg(miri)]
+    if record.kmiri_vmap {
+        crate::arch::kmiri::vmap_died(record.mapped_start().data());
+    }
     if record.reserved {
         let allocation_start = record.start;
         let mut freed_tables = false;

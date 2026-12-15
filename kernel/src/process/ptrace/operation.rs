@@ -350,7 +350,11 @@ impl ProcessControlBlock {
     /// Used to dynamically determine which stack the TrapFrame is on in ptrace_stop.
     #[cfg(target_arch = "x86_64")]
     pub(super) fn current_stop_frame_on_syscall_stack(&self) -> bool {
+        #[cfg(not(miri))]
         let current_rsp = x86::current::registers::rsp() as usize;
+        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/insn.rs`).
+        #[cfg(miri)]
+        let current_rsp = crate::arch::x86_64::insn::rsp();
         let syscall_stack = self.syscall_stack();
         let start = syscall_stack.start_address().data();
         let end = syscall_stack.stack_max_address().data();

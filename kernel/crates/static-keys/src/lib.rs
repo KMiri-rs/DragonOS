@@ -541,6 +541,13 @@ macro_rules! static_key_init_nop_with_given_branch_likely {
 #[macro_export]
 macro_rules! static_branch_unlikely {
     ($key:path) => {{
+        // KMiri runs no machine code, so there is no instruction to patch: the
+        // branch follows the key, as the patched NOP/JMP does natively.
+        #[cfg(miri)]
+        {
+            $key.is_enabled()
+        }
+        #[cfg(not(miri))]
         unsafe {
             if $key.initial_enabled() {
                 $crate::static_key_init_jmp_with_given_branch_likely! { $key, false }
@@ -556,6 +563,13 @@ macro_rules! static_branch_unlikely {
 #[macro_export]
 macro_rules! static_branch_likely {
     ($key:path) => {{
+        // KMiri runs no machine code, so there is no instruction to patch: the
+        // branch follows the key, as the patched NOP/JMP does natively.
+        #[cfg(miri)]
+        {
+            $key.is_enabled()
+        }
+        #[cfg(not(miri))]
         unsafe {
             if $key.initial_enabled() {
                 $crate::static_key_init_nop_with_given_branch_likely! { $key, true }

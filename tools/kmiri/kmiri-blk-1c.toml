@@ -1,0 +1,317 @@
+# DragonOS under KMiri with the root file system on a disk, as natively by default (README.md).
+page_table = true
+# The kernel command line (QEMU -append), as tools/run-qemu.sh makes it for a
+# nographic run: the console is /dev/hvc0, the virtio console below.
+cmdline = "console=/dev/hvc0 rw"
+kernel_code_in_linear_map = true
+# 256 MiB: the kernel derives its thread limit from the RAM and the stack size
+# (32 threads with 128 MiB, see README.md), and with the PCI devices it starts
+# more kernel threads than that.
+total_mem_size = 0x1000_0000
+
+# Code that entry.S / apu_boot.S define: KMiri does not run it; the kernel
+# only stores these addresses (IDT gates, LSTAR, a new task's return point).
+[layout]
+ret_from_intr = 0x7ffff000000
+syscall_64 = 0x7ffff000100
+syscall_int = 0x7ffff000200
+trap_SIMD_exception = 0x7ffff000300
+trap_alignment_check = 0x7ffff000400
+trap_bounds = 0x7ffff000500
+trap_coprocessor_segment_overrun = 0x7ffff000600
+trap_debug = 0x7ffff000700
+trap_dev_not_avaliable = 0x7ffff000800
+trap_divide_error = 0x7ffff000900
+trap_double_fault = 0x7ffff000a00
+trap_general_protection = 0x7ffff000b00
+trap_int3 = 0x7ffff000c00
+trap_invalid_TSS = 0x7ffff000d00
+trap_machine_check = 0x7ffff000e00
+trap_nmi = 0x7ffff000f00
+trap_overflow = 0x7ffff001000
+trap_page_fault = 0x7ffff001100
+trap_segment_not_exists = 0x7ffff001200
+trap_stack_segment_fault = 0x7ffff001300
+trap_undefined_opcode = 0x7ffff001400
+trap_virtualization_exception = 0x7ffff001500
+trap_x87_FPU_error = 0x7ffff001600
+_apu_boot_start = 0x7ffff001700
+_apu_boot_end = 0x7ffff001800
+
+[irq]
+enabled = true
+enabled_at_start = false
+tick_interval_basic_blocks = 0
+inject_at_basic_blocks = []
+random_injection_rate = 0.0
+random_seed = 0
+trace = false
+
+[ioapic]
+
+[lapic]
+
+# QEMU without KVM (DragonOS run-qemu.sh with tcg) keeps q35's HPET on.
+[hpet]
+
+# q35 has an i8042 with a PS/2 keyboard and mouse; DragonOS boots with
+# SeaBIOS (run-qemu.sh --bios=legacy), which sets the controller up.
+[i8042]
+
+# Every CPU caches the translations it uses; the port maps invlpg and the
+# writes of CR3 and CR4 to the flushes.
+[tlb]
+
+# q35's ACPI tables and the power management registers of its ICH9 LPC
+# bridge, whose PM timer the kernel takes as its clocksource natively.
+[acpi]
+hardware_reduced = false
+
+# q35 has an MC146818 real-time clock with CMOS memory in its ICH9 LPC
+# bridge, from which the kernel takes its wall clock at boot natively.
+[rtc]
+
+# The root file system, as natively by default: FAT32 in an MBR partition of
+# a virtio block device on PCI (tools/run-qemu.sh: -device virtio-blk-pci).
+[pci]
+
+[[virtio_blk_pci]]
+slot = 1
+file = "out/disk.img"
+
+[[virtio_rng_pci]]
+slot = 2
+
+# The console and the network device of the native machine (tools/run-qemu.sh:
+# -device virtio-serial -device virtconsole; -device virtio-net-pci,vectors=5
+# on a QEMU user-mode network, which KMiri does not have: without a peer the
+# frames the kernel sends are dropped and none arrive).
+[[virtio_console_pci]]
+slot = 3
+
+[[virtio_net_pci]]
+slot = 4
+vectors = 5
+peer = "none"
+
+
+# The exception table (link.lds: `__start___ex_table`/`__stop___ex_table`).
+[[link_section]]
+name = "__ex_table"
+start = "__start___ex_table"
+end = "__stop___ex_table"
+
+# The linkme distributed slices: KMiri plays the linker (link.lds keeps them).
+[[link_section]]
+name = "linkme_CASTERS"
+start = "__start_linkme_CASTERS"
+end = "__stop_linkme_CASTERS"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_ARG"
+start = "__start_linkme_KCMDLINE_PARAM_ARG"
+end = "__stop_linkme_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkme_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_KV"
+start = "__start_linkme_KCMDLINE_PARAM_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkme_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkme_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkme_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkme_INITCALL_PURE"
+start = "__start_linkme_INITCALL_PURE"
+end = "__stop_linkme_INITCALL_PURE"
+
+[[link_section]]
+name = "linkme_INITCALL_CORE"
+start = "__start_linkme_INITCALL_CORE"
+end = "__stop_linkme_INITCALL_CORE"
+
+[[link_section]]
+name = "linkme_INITCALL_POSTCORE"
+start = "__start_linkme_INITCALL_POSTCORE"
+end = "__stop_linkme_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkme_INITCALL_ARCH"
+start = "__start_linkme_INITCALL_ARCH"
+end = "__stop_linkme_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkme_INITCALL_SUBSYS"
+start = "__start_linkme_INITCALL_SUBSYS"
+end = "__stop_linkme_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkme_INITCALL_FS"
+start = "__start_linkme_INITCALL_FS"
+end = "__stop_linkme_INITCALL_FS"
+
+[[link_section]]
+name = "linkme_INITCALL_ROOTFS"
+start = "__start_linkme_INITCALL_ROOTFS"
+end = "__stop_linkme_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkme_INITCALL_DEVICE"
+start = "__start_linkme_INITCALL_DEVICE"
+end = "__stop_linkme_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkme_INITCALL_LATE"
+start = "__start_linkme_INITCALL_LATE"
+end = "__stop_linkme_INITCALL_LATE"
+
+[[link_section]]
+name = "linkme_FSMAKER"
+start = "__start_linkme_FSMAKER"
+end = "__stop_linkme_FSMAKER"
+
+# linkme's duplicate-declaration check reads its own section (one usize per declaration).
+[[link_section]]
+name = "linkm2_CASTERS"
+start = "__start_linkm2_CASTERS"
+end = "__stop_linkm2_CASTERS"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_ARG"
+start = "__start_linkm2_KCMDLINE_PARAM_ARG"
+end = "__stop_linkm2_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkm2_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkm2_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkm2_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkm2_INITCALL_PURE"
+start = "__start_linkm2_INITCALL_PURE"
+end = "__stop_linkm2_INITCALL_PURE"
+
+[[link_section]]
+name = "linkm2_INITCALL_CORE"
+start = "__start_linkm2_INITCALL_CORE"
+end = "__stop_linkm2_INITCALL_CORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_POSTCORE"
+start = "__start_linkm2_INITCALL_POSTCORE"
+end = "__stop_linkm2_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_ARCH"
+start = "__start_linkm2_INITCALL_ARCH"
+end = "__stop_linkm2_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkm2_INITCALL_SUBSYS"
+start = "__start_linkm2_INITCALL_SUBSYS"
+end = "__stop_linkm2_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkm2_INITCALL_FS"
+start = "__start_linkm2_INITCALL_FS"
+end = "__stop_linkm2_INITCALL_FS"
+
+[[link_section]]
+name = "linkm2_INITCALL_ROOTFS"
+start = "__start_linkm2_INITCALL_ROOTFS"
+end = "__stop_linkm2_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkm2_INITCALL_DEVICE"
+start = "__start_linkm2_INITCALL_DEVICE"
+end = "__stop_linkm2_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkm2_INITCALL_LATE"
+start = "__start_linkm2_INITCALL_LATE"
+end = "__stop_linkm2_INITCALL_LATE"
+
+[[link_section]]
+name = "linkm2_FSMAKER"
+start = "__start_linkm2_FSMAKER"
+end = "__stop_linkm2_FSMAKER"
+
+[[link_section]]
+name = "__static_keys"
+start = "__start___static_keys"
+end = "__stop___static_keys"
+
+[[link_section]]
+name = ".syscall_table"
+start = "_syscall_table"
+end = "_esyscall_table"
+
+# COM1, where DragonOS's early serial driver writes the kernel log.
+[[uart16550]]
+port_base = 0x3f8
+
+# Tracepoint metadata (`#[link_section = ".tracepoint"]`), between the
+# linker-script symbols `_tracepoint` and `_etracepoint` (declared as fns).
+[[link_section]]
+name = ".tracepoint"
+start = "_tracepoint"
+end = "_etracepoint"
+
+# The user program /bin/init (on the disk image that run.sh builds), as a script
+# of x86-64 Linux system calls; init.c is the same program for a native run.
+[[user.step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+nr = 9
+args = ["0", "4096", "3", "0x22", "-1", "0"]
+name = "buf"
+[[user.step]]
+write = "$buf"
+data = "/hello.txt\u0000"
+[[user.step]]
+write = "$buf+64"
+data = "hello\n"
+[[user.step]]   # open("/hello.txt", O_RDWR|O_CREAT, 0644)
+nr = 2
+args = ["$buf", "0o102", "0o644"]
+name = "fd"
+[[user.step]]   # write(fd, "hello\n", 6)
+nr = 1
+args = ["$fd", "$buf+64", "6"]
+expect = "6"
+[[user.step]]   # write(fd + 1, ...): no such file descriptor
+nr = 1
+args = ["$fd+1", "$buf+64", "6"]
+expect = "-9"
+[[user.step]]   # lseek(fd, 0, SEEK_SET)
+nr = 8
+args = ["$fd", "0", "0"]
+expect = "0"
+[[user.step]]   # read(fd, buf + 128, 6)
+nr = 0
+args = ["$fd", "$buf+128", "6"]
+expect = "6"
+[[user.step]]
+check = "$buf+128"
+data = "hello\n"
+[[user.step]]   # the program computes for 20 ms: timer interrupts arrive from user mode
+run = "20000000"
+[[user.step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL), as `poweroff -f`
+nr = 169
+args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
+
