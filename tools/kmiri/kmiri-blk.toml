@@ -276,44 +276,9 @@ end = "_etracepoint"
 
 # The user program /bin/init (on the disk image that run.sh builds), as a script
 # of x86-64 Linux system calls; init.c is the same program for a native run.
-[[user.step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
-nr = 9
-args = ["0", "4096", "3", "0x22", "-1", "0"]
-name = "buf"
-[[user.step]]
-write = "$buf"
-data = "/hello.txt\u0000"
-[[user.step]]
-write = "$buf+64"
-data = "hello\n"
-[[user.step]]   # open("/hello.txt", O_RDWR|O_CREAT, 0644)
-nr = 2
-args = ["$buf", "0o102", "0o644"]
-name = "fd"
-[[user.step]]   # write(fd, "hello\n", 6)
-nr = 1
-args = ["$fd", "$buf+64", "6"]
-expect = "6"
-[[user.step]]   # write(fd + 1, ...): no such file descriptor
-nr = 1
-args = ["$fd+1", "$buf+64", "6"]
-expect = "-9"
-[[user.step]]   # lseek(fd, 0, SEEK_SET)
-nr = 8
-args = ["$fd", "0", "0"]
-expect = "0"
-[[user.step]]   # read(fd, buf + 128, 6)
-nr = 0
-args = ["$fd", "$buf+128", "6"]
-expect = "6"
-[[user.step]]
-check = "$buf+128"
-data = "hello\n"
-[[user.step]]   # the program computes for 20 ms: timer interrupts arrive from user mode
-run = "20000000"
-[[user.step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL), as `poweroff -f`
-nr = 169
-args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
+[user]
+program = "init.steps.toml"
+
 
 # Two CPUs, as natively by default (run-qemu.sh: -smp 2); switch_rate as in
 # kmiri-smp.toml.

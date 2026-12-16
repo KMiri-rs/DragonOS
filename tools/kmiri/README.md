@@ -7,7 +7,7 @@ behavior in kernel code is reported where it happens.
 - `kmiri.toml`: the KMiri machine (128 MiB of RAM, one CPU with a TLB, local
   APIC, I/O APIC, HPET, i8042, a 16550 at COM1, q35's ACPI tables and power
   management registers, and a CMOS real-time clock), the kernel command line,
-  the link sections, and the user program as a script of system calls.
+  the link sections, and the user program (`[user] program`).
 - `kmiri-smp.toml`: the same with two CPUs (`run.sh tools/kmiri/kmiri-smp.toml`).
 - `kmiri-blk.toml`: the machine closest to the native default
   (`run.sh tools/kmiri/kmiri-blk.toml`): two CPUs, 256 MiB, a PCI bus with a
@@ -15,6 +15,7 @@ behavior in kernel code is reported where it happens.
   console) and a virtio network device, and the root file system on the disk
   (FAT32 in an MBR partition) instead of the initramfs.
 - `kmiri-blk-1c.toml`: `kmiri-blk.toml` with one CPU.
+- `init.steps.toml`: the user program of all four, as steps of system calls.
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
 - `run.sh`: builds the initramfs (or the disk image) and runs the kernel
