@@ -898,6 +898,8 @@ unsafe fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
             let (rsp, stack_max) = ((*next).rsp, (*next).rbp);
             let start: fn(usize) = if (*next).rip == kernel_thread_bootstrap_stage1 as usize {
                 kthread_start
+            } else if (*next).rip == user_return_entry() {
+                user_start
             } else {
                 panic!(
                     "KMiri: a new task resumes at {:#x}, which the KMiri arch layer does not start",
@@ -926,6 +928,17 @@ fn kthread_start(frame: usize) {
     unsafe { crate::process::switch_finish_hook() };
     // SAFETY: `copy_thread` put the frame of `KernelThreadMechanism::__inner_create` there.
     unsafe { kthread::kernel_thread_bootstrap_stage1(frame as *const TrapFrame) }
+}
+
+/// The start of a task that `copy_thread` made for user mode (the child of a
+/// fork): the end of `switch_to_inner` (`jmp switch_finish_hook`, which
+/// returns to `ret_from_intr`), on the trap frame at `frame`, the copy of the
+/// parent's with the result 0. From there the task returns to user mode.
+fn user_start(frame: usize) {
+    // SAFETY: as the native switch tail, on the new task's stack.
+    unsafe { crate::process::switch_finish_hook() };
+    // SAFETY: `copy_thread` put the task's trap frame there, at the top of its kernel stack.
+    unsafe { super::user::run(frame as *mut TrapFrame) }
 }
 
 #[unsafe(naked)]

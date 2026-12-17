@@ -105,6 +105,18 @@ the run ends with exit code 0.
 In step 9 the user program computes for 20 ms: the timer interrupts of that
 time arrive from user mode (`irq_from_user` in `kernel/src/arch/kmiri/user.rs`).
 
+A user program may fork: the step of the `fork` names the steps of the child
+(`child = "name"` and a `[[child]]` table in the program file; see KMiri's
+`shims/kmiri_user.rs`). The kernel forks as it does natively: `copy_thread`
+copies the parent's trap frame for the child, so the child first returns to
+user mode with the parent's `rip` and the result 0 (`user_start` in
+`kernel/src/arch/kmiri/process/mod.rs`), and KMiri, which keeps a program's
+place in its steps in `rip`, gives it the steps of the child. A parent that
+makes a pipe, forks, reads what the child wrote to it and waits for the child
+returns what it returns natively but for the pid of the child (the machines
+differ in how many tasks the kernel has started by then), with a
+copy-on-write fault at the first write of each to the page they share.
+
 Natively (`make all ARCH=x86_64 KERNEL_FEATURES=initram` in `kernel/` with
 `INITRAM_PATH` set to the same initramfs, then QEMU `-machine q35,accel=tcg
 -kernel bin/kernel/kernel.elf -append console=ttyS0 -nographic`) `/init`
