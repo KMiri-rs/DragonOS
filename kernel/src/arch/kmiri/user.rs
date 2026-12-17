@@ -24,9 +24,13 @@ extern "C" {
 
 extern "Rust" {
     /// Returns 0 for a system call (`out[0]` its number, `out[1..7]` its
-    /// arguments) or 1 for a page fault (`out[0]` the address, `out[1]`
-    /// whether it is a write, `out[2]` whether the page is present).
-    /// `prev_ret` is the result of the previous system call. `ctx` tells
+    /// arguments), 1 for a page fault (`out[0]` the address, `out[1]`
+    /// whether it is a write, `out[2]` whether the page is present), 2 when
+    /// the program ran for a while, or 4 when it returned (`ret`) from a
+    /// function that the kernel called (a signal handler) to `*pc`.
+    /// `prev_ret` is the result of the previous system call, and `out[3..6]`
+    /// hold `rdi`, `rsi`, `rdx`, where the kernel passes the arguments of a
+    /// signal handler. `ctx` tells
     /// this user context from the others, and `*pc` is its program counter:
     /// KMiri finds the program's place in its steps by it, and sets it to the
     /// place of the step it returns.
@@ -52,7 +56,17 @@ pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
     ret_from_intr(frame);
     loop {
         user_mode(frame);
-        let mut out = [0usize; 7];
+        // `out[3..6]`: the registers in which the kernel passes the
+        // arguments of a signal handler that it calls in the program.
+        let mut out = [
+            0,
+            0,
+            0,
+            (*frame).rdi as usize,
+            (*frame).rsi as usize,
+            (*frame).rdx as usize,
+            0,
+        ];
         // The trap frame at the top of its kernel stack is where the kernel
         // keeps the registers of a user context: `copy_thread` copies it
         // (RIP included) for the child of a fork.
@@ -67,6 +81,9 @@ pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
             // The program ran for a while: the interrupts that became
             // pending arrive in `user_mode`.
             2 => {}
+            // `ret` popped the return address off the user stack: the
+            // kernel's signal frame is above it.
+            4 => (*frame).rsp += 8,
             kind => panic!("KMiri: unknown user step {kind}"),
         }
     }
