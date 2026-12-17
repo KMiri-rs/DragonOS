@@ -26,8 +26,16 @@ extern "Rust" {
     /// Returns 0 for a system call (`out[0]` its number, `out[1..7]` its
     /// arguments) or 1 for a page fault (`out[0]` the address, `out[1]`
     /// whether it is a write, `out[2]` whether the page is present).
-    /// `prev_ret` is the result of the previous system call.
-    fn kern_miri_user_step(prev_ret: usize, out: *mut [usize; 7]) -> usize;
+    /// `prev_ret` is the result of the previous system call. `ctx` tells
+    /// this user context from the others, and `*pc` is its program counter:
+    /// KMiri finds the program's place in its steps by it, and sets it to the
+    /// place of the step it returns.
+    fn kern_miri_user_step(
+        ctx: usize,
+        pc: *mut usize,
+        prev_ret: usize,
+        out: *mut [usize; 7],
+    ) -> usize;
 }
 
 /// `KERNEL_DS`, which `Err_Code` loads into DS and ES.
@@ -45,8 +53,16 @@ pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
     loop {
         user_mode(frame);
         let mut out = [0usize; 7];
-        match kern_miri_user_step((*frame).rax as usize, &mut out) {
-            0 => syscall(frame, out),
+        // The trap frame at the top of its kernel stack is where the kernel
+        // keeps the registers of a user context: `copy_thread` copies it
+        // (RIP included) for the child of a fork.
+        let pc = (&raw mut (*frame).rip).cast::<usize>();
+        match kern_miri_user_step(frame as usize, pc, (*frame).rax as usize, &mut out) {
+            0 => {
+                // The `syscall` instruction is 2 bytes long.
+                (*frame).rip += 2;
+                syscall(frame, out)
+            }
             1 => page_fault(frame, out),
             // The program ran for a while: the interrupts that became
             // pending arrive in `user_mode`.
