@@ -96,21 +96,16 @@ static USER_MODE: core::sync::atomic::AtomicPtr<TrapFrame> =
 
 /// User mode between two steps of the user program: `iretq`/`sysretq` gave it
 /// the user's RFLAGS, with interrupts on, so the interrupts that are pending
-/// arrive now, each from user mode (`irq_from_user`). The program itself takes
-/// no time.
+/// arrive now, each from user mode (`irq_from_user`, which returns to user
+/// mode). The program itself takes no time.
 unsafe fn user_mode(frame: *mut TrapFrame) {
     use core::sync::atomic::Ordering;
-    loop {
-        USER_MODE.store(frame, Ordering::Release);
-        sti();
-        // An interrupt that is pending is delivered here.
-        user_program_runs();
-        cli();
-        if !USER_MODE.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() {
-            // None arrived.
-            return;
-        }
-    }
+    USER_MODE.store(frame, Ordering::Release);
+    sti();
+    // The interrupts that are pending are delivered here.
+    user_program_runs();
+    cli();
+    USER_MODE.store(core::ptr::null_mut(), Ordering::Release);
 }
 
 /// The user program between two of its steps, in `user_mode` with interrupts
@@ -155,6 +150,9 @@ pub(in crate::arch::x86_64) unsafe fn irq_from_user(frame: *mut TrapFrame, vecto
     insn::load_selector(Sreg::Es, KERNEL_DS);
     super::interrupt::entry::do_irq(f, vector as u32);
     ret_from_intr(frame);
+    // `iretq` returns to user mode: an interrupt that arrives next enters
+    // from user mode as well.
+    USER_MODE.store(frame, core::sync::atomic::Ordering::Release);
 }
 
 /// `ret_from_intr` (and `ret_from_exception`), then `Restore_all`: the
