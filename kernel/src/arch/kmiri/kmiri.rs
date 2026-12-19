@@ -22,14 +22,14 @@ extern "Rust" {
     pub(crate) fn kern_miri_register_irq_entry(entry: extern "Rust" fn(u8));
     /// Creates a KMiri thread that starts at `func(arg)` on the stack
     /// `stack_end - stack_size..stack_end`, and returns its id.
-    pub(crate) fn miri_create_new_thread(
+    pub(crate) fn kern_miri_context_create(
         func: fn(usize),
         arg: usize,
         stack_end: usize,
         stack_size: usize,
     ) -> usize;
     /// Suspends the current KMiri thread and resumes `thread` on this CPU.
-    pub(crate) fn miri_switch_to(thread: usize);
+    pub(crate) fn kern_miri_context_switch(thread: usize);
     /// Starts CPU `cpu`, which is stopped, at `func(arg)` on the stack
     /// `stack_end - stack_size..stack_end`.
     pub(crate) fn kern_miri_start_cpu(
