@@ -5,8 +5,9 @@
 //! The kernel's allocators run unchanged and tell KMiri what they hand out
 //! and take back (`pages_born`, `object_born`, `vmap_born`, ...), as in the
 //! Asterinas port; the calls outside the arch layer (`mm/allocator`,
-//! `mm/vmalloc.rs`) are the only `cfg(miri)` code there besides the kernel
-//! stack size and the entry.
+//! `mm/vmalloc.rs`, and the virtio HAL for DMA, `driver/virtio/virtio_impl.rs`)
+//! are the only `cfg(miri)` code there besides the kernel stack size and the
+//! entry.
 use crate::mm::MemoryManagementArch;
 
 extern "Rust" {
@@ -18,6 +19,8 @@ extern "Rust" {
     fn kern_miri_vmap_died(ptr: *mut u8);
     fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_object_died_layout(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
+    fn kern_miri_dma_map(ptr: *const u8, len: usize, direction: usize);
+    fn kern_miri_dma_unmap(ptr: *const u8, len: usize);
     /// Makes `entry(vector)` what an interrupt of the CPU calls.
     pub(crate) fn kern_miri_register_irq_entry(entry: extern "Rust" fn(u8));
     /// Creates a KMiri thread that starts at `func(arg)` on the stack
@@ -105,4 +108,26 @@ pub(crate) fn object_died(ptr: *mut u8, layout: core::alloc::Layout) -> *mut u8 
         return ptr;
     }
     unsafe { kern_miri_object_died_layout(ptr, layout.size(), layout.align()) }
+}
+
+/// DMA bookkeeping: the kernel hands the `len` bytes at `ptr` to devices
+/// (`dma_map`), and takes them back (`dma_unmap`, with the same `ptr` and
+/// `len`). The calls are where the virtio HAL hands memory to a device and
+/// takes it back (`driver/virtio/virtio_impl.rs`). Once the kernel handed
+/// memory over, a device access to memory that is not handed to devices, or
+/// against the direction, is reported.
+pub(crate) fn dma_map(ptr: *const u8, len: usize, direction: crate::mm::dma::DmaDirection) {
+    use crate::mm::dma::DmaDirection;
+    // KMiri's directions: 0 the device reads, 1 it writes, 2 both.
+    let direction = match direction {
+        DmaDirection::ToDevice => 0,
+        DmaDirection::FromDevice => 1,
+        DmaDirection::Bidirectional => 2,
+    };
+    unsafe { kern_miri_dma_map(ptr, len, direction) };
+}
+
+/// See [`dma_map`].
+pub(crate) fn dma_unmap(ptr: *const u8, len: usize) {
+    unsafe { kern_miri_dma_unmap(ptr, len) };
 }
