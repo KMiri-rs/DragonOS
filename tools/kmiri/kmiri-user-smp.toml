@@ -1,0 +1,449 @@
+# kmiri-smp.toml with the user program user-smp.steps.toml, CPU switches where
+# a child turns interrupts on, and reschedule IPIs when a child is in user mode
+# (README.md).
+page_table = true
+# The kernel command line (QEMU -append). Natively the nographic console is
+# /dev/hvc0 (virtio-console); KMiri has no virtio-console, and DragonOS also
+# runs with console=ttyS0 (tools/run-cloud-hypervisor.sh).
+cmdline = "console=ttyS0"
+kernel_code_in_linear_map = true
+total_mem_size = 0x800_0000
+
+# Code that entry.S / apu_boot.S define: KMiri does not run it; the kernel
+# only stores these addresses (IDT gates, LSTAR, a new task's return point).
+[layout]
+ret_from_intr = 0x7ffff000000
+syscall_64 = 0x7ffff000100
+syscall_int = 0x7ffff000200
+trap_SIMD_exception = 0x7ffff000300
+trap_alignment_check = 0x7ffff000400
+trap_bounds = 0x7ffff000500
+trap_coprocessor_segment_overrun = 0x7ffff000600
+trap_debug = 0x7ffff000700
+trap_dev_not_avaliable = 0x7ffff000800
+trap_divide_error = 0x7ffff000900
+trap_double_fault = 0x7ffff000a00
+trap_general_protection = 0x7ffff000b00
+trap_int3 = 0x7ffff000c00
+trap_invalid_TSS = 0x7ffff000d00
+trap_machine_check = 0x7ffff000e00
+trap_nmi = 0x7ffff000f00
+trap_overflow = 0x7ffff001000
+trap_page_fault = 0x7ffff001100
+trap_segment_not_exists = 0x7ffff001200
+trap_stack_segment_fault = 0x7ffff001300
+trap_undefined_opcode = 0x7ffff001400
+trap_virtualization_exception = 0x7ffff001500
+trap_x87_FPU_error = 0x7ffff001600
+_apu_boot_start = 0x7ffff001700
+_apu_boot_end = 0x7ffff001800
+
+[irq]
+enabled = true
+enabled_at_start = false
+tick_interval_basic_blocks = 0
+inject_at_basic_blocks = []
+random_injection_rate = 0.0
+random_seed = 0
+trace = false
+
+# A reschedule IPI (IPI_NUM_KICK_CPU, whose handler asks for a reschedule)
+# each of the first 24 times that a child is in user mode, in
+# `user_program_runs` (kernel/src/arch/kmiri/user.rs), after the other CPU ran
+# to its own switch point (below). Only a task that fork made starts in
+# `user_start` (kernel/src/arch/kmiri/process/mod.rs).
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 1
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 2
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 3
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 4
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 5
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 6
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 7
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 8
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 9
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 10
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 11
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 12
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 13
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 14
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 15
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 16
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 17
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 18
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 19
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 20
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 21
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 22
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 23
+
+[[irq.inject]]
+vector = 200
+function = "user::user_program_runs"
+within = "process::user_start"
+block = 0
+occurrence = 24
+
+[ioapic]
+
+[lapic]
+
+# QEMU without KVM (DragonOS run-qemu.sh with tcg) keeps q35's HPET on.
+[hpet]
+
+# q35 has an i8042 with a PS/2 keyboard and mouse; DragonOS boots with
+# SeaBIOS (run-qemu.sh --bios=legacy), which sets the controller up.
+[i8042]
+
+# Every CPU caches the translations it uses; the port maps invlpg and the
+# writes of CR3 and CR4 to the flushes.
+[tlb]
+
+# q35's ACPI tables and the power management registers of its ICH9 LPC
+# bridge, whose PM timer the kernel takes as its clocksource natively.
+[acpi]
+hardware_reduced = false
+
+# q35 has an MC146818 real-time clock with CMOS memory in its ICH9 LPC
+# bridge, from which the kernel takes its wall clock at boot natively.
+[rtc]
+
+# The exception table (link.lds: `__start___ex_table`/`__stop___ex_table`).
+[[link_section]]
+name = "__ex_table"
+start = "__start___ex_table"
+end = "__stop___ex_table"
+
+# The linkme distributed slices: KMiri plays the linker (link.lds keeps them).
+[[link_section]]
+name = "linkme_CASTERS"
+start = "__start_linkme_CASTERS"
+end = "__stop_linkme_CASTERS"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_ARG"
+start = "__start_linkme_KCMDLINE_PARAM_ARG"
+end = "__stop_linkme_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkme_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_KV"
+start = "__start_linkme_KCMDLINE_PARAM_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkme_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkme_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkme_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkme_INITCALL_PURE"
+start = "__start_linkme_INITCALL_PURE"
+end = "__stop_linkme_INITCALL_PURE"
+
+[[link_section]]
+name = "linkme_INITCALL_CORE"
+start = "__start_linkme_INITCALL_CORE"
+end = "__stop_linkme_INITCALL_CORE"
+
+[[link_section]]
+name = "linkme_INITCALL_POSTCORE"
+start = "__start_linkme_INITCALL_POSTCORE"
+end = "__stop_linkme_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkme_INITCALL_ARCH"
+start = "__start_linkme_INITCALL_ARCH"
+end = "__stop_linkme_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkme_INITCALL_SUBSYS"
+start = "__start_linkme_INITCALL_SUBSYS"
+end = "__stop_linkme_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkme_INITCALL_FS"
+start = "__start_linkme_INITCALL_FS"
+end = "__stop_linkme_INITCALL_FS"
+
+[[link_section]]
+name = "linkme_INITCALL_ROOTFS"
+start = "__start_linkme_INITCALL_ROOTFS"
+end = "__stop_linkme_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkme_INITCALL_DEVICE"
+start = "__start_linkme_INITCALL_DEVICE"
+end = "__stop_linkme_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkme_INITCALL_LATE"
+start = "__start_linkme_INITCALL_LATE"
+end = "__stop_linkme_INITCALL_LATE"
+
+[[link_section]]
+name = "linkme_FSMAKER"
+start = "__start_linkme_FSMAKER"
+end = "__stop_linkme_FSMAKER"
+
+# linkme's duplicate-declaration check reads its own section (one usize per declaration).
+[[link_section]]
+name = "linkm2_CASTERS"
+start = "__start_linkm2_CASTERS"
+end = "__stop_linkm2_CASTERS"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_ARG"
+start = "__start_linkm2_KCMDLINE_PARAM_ARG"
+end = "__stop_linkm2_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkm2_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkm2_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkm2_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkm2_INITCALL_PURE"
+start = "__start_linkm2_INITCALL_PURE"
+end = "__stop_linkm2_INITCALL_PURE"
+
+[[link_section]]
+name = "linkm2_INITCALL_CORE"
+start = "__start_linkm2_INITCALL_CORE"
+end = "__stop_linkm2_INITCALL_CORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_POSTCORE"
+start = "__start_linkm2_INITCALL_POSTCORE"
+end = "__stop_linkm2_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_ARCH"
+start = "__start_linkm2_INITCALL_ARCH"
+end = "__stop_linkm2_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkm2_INITCALL_SUBSYS"
+start = "__start_linkm2_INITCALL_SUBSYS"
+end = "__stop_linkm2_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkm2_INITCALL_FS"
+start = "__start_linkm2_INITCALL_FS"
+end = "__stop_linkm2_INITCALL_FS"
+
+[[link_section]]
+name = "linkm2_INITCALL_ROOTFS"
+start = "__start_linkm2_INITCALL_ROOTFS"
+end = "__stop_linkm2_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkm2_INITCALL_DEVICE"
+start = "__start_linkm2_INITCALL_DEVICE"
+end = "__stop_linkm2_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkm2_INITCALL_LATE"
+start = "__start_linkm2_INITCALL_LATE"
+end = "__stop_linkm2_INITCALL_LATE"
+
+[[link_section]]
+name = "linkm2_FSMAKER"
+start = "__start_linkm2_FSMAKER"
+end = "__stop_linkm2_FSMAKER"
+
+[[link_section]]
+name = "__static_keys"
+start = "__start___static_keys"
+end = "__stop___static_keys"
+
+[[link_section]]
+name = ".syscall_table"
+start = "_syscall_table"
+end = "_esyscall_table"
+
+# COM1, where DragonOS's early serial driver writes the kernel log.
+[[uart16550]]
+port_base = 0x3f8
+
+# Tracepoint metadata (`#[link_section = ".tracepoint"]`), between the
+# linker-script symbols `_tracepoint` and `_etracepoint` (declared as fns).
+[[link_section]]
+name = ".tracepoint"
+start = "_tracepoint"
+end = "_etracepoint"
+
+# The user program /init: three processes that compute on two CPUs
+# (user-smp.steps.toml).
+[user]
+program = "user-smp.steps.toml"
+
+
+# Two CPUs, as natively by default (tools/run-qemu.sh: -smp 2). KMiri switches
+# between them where one spins or halts and at the switch point below; with
+# switch_rate 0 not at the end of a basic block, so the run is the same each time.
+[smp]
+num_cpus = 2
+switch_rate = 0.0
+seed = 0
+
+# Where a child is about to turn interrupts on in `user_mode`
+# (kernel/src/arch/kmiri/user.rs), after it marked its CPU as in user mode, the
+# other CPU runs until it gets there too (or to a child's `sti` in the kernel):
+# the two CPUs enter user mode in turn. /init is not a child, so the other CPU
+# never runs while /init is in user mode, and /init stays alive to check how
+# its children exited.
+[[smp.switch]]
+function = "insn::sti"
+within = "process::user_start"
+block = 0

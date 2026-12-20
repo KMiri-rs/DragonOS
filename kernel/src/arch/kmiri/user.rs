@@ -11,10 +11,13 @@
 //! The user program takes no time: no interrupt arrives while it runs, so
 //! interrupts that come due then wait until the kernel enables them again.
 //! It changes no registers but those its system calls pass.
+use core::sync::atomic::AtomicPtr;
+
 use super::insn::{self, cli, sti, Sreg};
 use super::interrupt::TrapFrame;
 use super::process::table::{USER_CS, USER_DS};
 use super::syscall::syscall_handler;
+use crate::mm::percpu::PerCpu;
 
 extern "C" {
     /// `exception/entry.rs`, which `asm/entry.S` calls.
@@ -89,10 +92,20 @@ pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
     }
 }
 
-/// The frame of the user program while the CPU is in user mode, where an
-/// interrupt enters the kernel with that frame.
-static USER_MODE: core::sync::atomic::AtomicPtr<TrapFrame> =
-    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+/// For each CPU, the frame of the user program while the CPU is in user mode,
+/// where an interrupt enters the kernel with that frame. Natively user mode is
+/// the state of one CPU (its privilege level): another CPU entering or leaving
+/// user mode leaves it as it is.
+static USER_MODE: [AtomicPtr<TrapFrame>; PerCpu::MAX_CPU_NUM as usize] =
+    [const { AtomicPtr::new(core::ptr::null_mut()) }; PerCpu::MAX_CPU_NUM as usize];
+
+/// `USER_MODE` of this CPU.
+fn this_cpu_user_mode() -> &'static AtomicPtr<TrapFrame> {
+    // SAFETY: the primitive has no preconditions.
+    let cpu = unsafe { super::kmiri::kern_miri_current_cpu() };
+    // KMiri has at most `MAX_CPU_NUM` CPUs.
+    &USER_MODE[cpu]
+}
 
 /// User mode between two steps of the user program: `iretq`/`sysretq` gave it
 /// the user's RFLAGS, with interrupts on, so the interrupts that are pending
@@ -100,12 +113,12 @@ static USER_MODE: core::sync::atomic::AtomicPtr<TrapFrame> =
 /// mode). The program itself takes no time.
 unsafe fn user_mode(frame: *mut TrapFrame) {
     use core::sync::atomic::Ordering;
-    USER_MODE.store(frame, Ordering::Release);
+    this_cpu_user_mode().store(frame, Ordering::Release);
     sti();
     // The interrupts that are pending are delivered here.
     user_program_runs();
     cli();
-    USER_MODE.store(core::ptr::null_mut(), Ordering::Release);
+    this_cpu_user_mode().store(core::ptr::null_mut(), Ordering::Release);
 }
 
 /// The user program between two of its steps, in `user_mode` with interrupts
@@ -120,12 +133,13 @@ fn user_program_runs() {}
 /// in `user_mode`. The CPU is in kernel mode from then on.
 pub(in crate::arch::x86_64) fn take_user_frame() -> Option<*mut TrapFrame> {
     use core::sync::atomic::Ordering;
-    let frame = USER_MODE.load(Ordering::Acquire);
+    let user_mode = this_cpu_user_mode();
+    let frame = user_mode.load(Ordering::Acquire);
     let stack = |addr: usize| addr & !(crate::process::KernelStack::SIZE - 1);
     if frame.is_null() || stack(frame as usize) != stack(insn::rsp()) {
         return None;
     }
-    USER_MODE
+    user_mode
         .compare_exchange(frame, core::ptr::null_mut(), Ordering::AcqRel, Ordering::Acquire)
         .ok()
 }
@@ -151,8 +165,9 @@ pub(in crate::arch::x86_64) unsafe fn irq_from_user(frame: *mut TrapFrame, vecto
     super::interrupt::entry::do_irq(f, vector as u32);
     ret_from_intr(frame);
     // `iretq` returns to user mode: an interrupt that arrives next enters
-    // from user mode as well.
-    USER_MODE.store(frame, core::sync::atomic::Ordering::Release);
+    // from user mode as well. The task may have moved to another CPU while
+    // the kernel ran, and returns to user mode on the CPU it is on now.
+    this_cpu_user_mode().store(frame, core::sync::atomic::Ordering::Release);
 }
 
 /// `ret_from_intr` (and `ret_from_exception`), then `Restore_all`: the
