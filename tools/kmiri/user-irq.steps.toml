@@ -1,0 +1,33 @@
+# A process and its child, for kmiri-user-irq.toml (README.md): the child
+# takes two interrupts in user mode and exits with status 0.
+
+[[step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+nr = 9
+args = ["0", "4096", "3", "0x22", "-1", "0"]
+name = "buf"
+expect = "> 0"
+[[step]]   # the status word of wait4, which the kernel overwrites
+write = "$buf"
+value = "0xffffffff"
+size = 4
+[[step]]   # fork(): the child takes the steps of "child"
+nr = 57
+child = "child"
+name = "pid"
+expect = "> 0"
+[[step]]   # wait4(pid, buf, 0, NULL)
+nr = 61
+args = ["$pid", "$buf", "0", "0"]
+expect = "$pid"
+[[step]]   # the child exited with status 0
+check = "$buf"
+hex = "00000000"
+[[step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL)
+nr = 169
+args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
+
+[[child]]
+name = "child"
+[[child.step]]   # exit_group(0)
+nr = 231
+args = ["0"]
