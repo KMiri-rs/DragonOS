@@ -13,7 +13,7 @@ use core::ffi::CStr;
 use system_error::SystemError;
 
 use crate::{
-    arch::x86_64::kmiri::{miri_create_new_thread, miri_switch_to},
+    arch::x86_64::kmiri::{kern_miri_context_create, kern_miri_context_switch},
     process::KernelStack,
     driver::video::fbdev::base::BootTimeScreenInfo,
     arch::MMArch,
@@ -191,10 +191,10 @@ pub(in crate::arch::x86_64) fn ap_switch_stack(top: usize, size: usize, stage1: 
     // SAFETY: the idle task's stack is used by nothing else; nothing switches
     // back to the start-up context.
     unsafe {
-        let thread = miri_create_new_thread(stage1, 0, top, size);
+        let thread = kern_miri_context_create(stage1, 0, top, size);
         let cpu = crate::arch::x86_64::kmiri::kern_miri_current_cpu();
         BOOT_THREADS[cpu].store(thread, core::sync::atomic::Ordering::Relaxed);
-        miri_switch_to(thread);
+        kern_miri_context_switch(thread);
     }
     unreachable!("the start-up context of the AP was resumed");
 }
@@ -207,9 +207,9 @@ pub fn kmiri_entry() -> ! {
     // SAFETY: the BSP idle stack is used by nothing else; this thread never
     // returns, and nothing switches back to the current one.
     unsafe {
-        let bsp = miri_create_new_thread(kmiri_kernel_main, 0, top, size);
+        let bsp = kern_miri_context_create(kmiri_kernel_main, 0, top, size);
         BOOT_THREADS[0].store(bsp, core::sync::atomic::Ordering::Relaxed);
-        miri_switch_to(bsp);
+        kern_miri_context_switch(bsp);
     }
     unreachable!("the boot thread was resumed");
 }

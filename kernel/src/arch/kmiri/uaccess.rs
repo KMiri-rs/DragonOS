@@ -9,7 +9,7 @@
 //! label, which returns the count of bytes left (RCX).
 //!
 //! Here the string instruction is a KMiri access that stops at the first
-//! byte whose page faults (`kern_miri_copy_fallible`, `kern_miri_fill_fallible`),
+//! byte whose page faults (`kern_miri_copy`, `kern_miri_fill` with a `fault`),
 //! and the fault enters the kernel as the CPU and `Err_Code` do from kernel
 //! mode. The translations have no code addresses: the address of each
 //! "instruction" is that of its exception table entry, and its fixup lies 4
@@ -31,14 +31,13 @@ extern "Rust" {
     /// Copies up to `len` bytes; stops at the first byte whose page faults.
     /// Returns the bytes copied; `fault` gets the faulting address and flags
     /// (bit 0: a fault; bit 1: the page is present; bit 2: a write).
-    fn kern_miri_copy_fallible(dst: *mut u8, src: *const u8, len: usize, fault: *mut [usize; 2])
-        -> usize;
-    /// As `kern_miri_copy_fallible`, storing `value`.
-    fn kern_miri_fill_fallible(dst: *mut u8, value: u8, len: usize, fault: *mut [usize; 2]) -> usize;
-    /// An atomic load of a `u32` that may fault, as `kern_miri_copy_fallible`.
-    fn kern_miri_atomic_load_u32_fallible(ptr: *const u32, fault: *mut [usize; 2]) -> u32;
+    fn kern_miri_copy(dst: *mut u8, src: *const u8, len: usize, fault: *mut [usize; 2]) -> usize;
+    /// As `kern_miri_copy`, storing `value`.
+    fn kern_miri_fill(dst: *mut u8, value: u8, len: usize, fault: *mut [usize; 2]) -> usize;
+    /// An atomic load of a `u32` that may fault, as `kern_miri_copy`.
+    fn kern_miri_atomic_load_u32(ptr: *const u32, fault: *mut [usize; 2]) -> u32;
     /// `lock cmpxchg` of a `u32` that may fault: returns the old value.
-    fn kern_miri_atomic_cmpxchg_u32_fallible(
+    fn kern_miri_atomic_cmpxchg_u32(
         ptr: *mut u32,
         expected: u32,
         new: u32,
@@ -61,7 +60,7 @@ static STOSB: ExceptionTableEntry = ExceptionTableEntry { insn_offset: 0, fixup_
 pub(super) unsafe fn copy(mut dst: *mut u8, mut src: *const u8, mut len: usize) -> usize {
     loop {
         let mut fault = [0; 2];
-        let done = kern_miri_copy_fallible(dst, src, len, &mut fault);
+        let done = kern_miri_copy(dst, src, len, &mut fault);
         (dst, src, len) = (dst.wrapping_add(done), src.wrapping_add(done), len - done);
         if !string_insn_fault(&MOVSB, fault) {
             return len;
@@ -73,7 +72,7 @@ pub(super) unsafe fn copy(mut dst: *mut u8, mut src: *const u8, mut len: usize) 
 pub(super) unsafe fn memset(mut dst: *mut u8, value: u8, mut len: usize) -> usize {
     loop {
         let mut fault = [0; 2];
-        let done = kern_miri_fill_fallible(dst, value, len, &mut fault);
+        let done = kern_miri_fill(dst, value, len, &mut fault);
         (dst, len) = (dst.wrapping_add(done), len - done);
         if !string_insn_fault(&STOSB, fault) {
             return len;
@@ -132,7 +131,7 @@ static CMPXCHG: ExceptionTableEntry = ExceptionTableEntry { insn_offset: 0, fixu
 pub(crate) unsafe fn futex_load(uaddr: *const u32) -> Result<u32, ()> {
     loop {
         let mut fault = [0; 2];
-        let value = kern_miri_atomic_load_u32_fallible(uaddr, &mut fault);
+        let value = kern_miri_atomic_load_u32(uaddr, &mut fault);
         match after_access(&LOAD, fault) {
             Resume::Done => return Ok(value),
             Resume::Again => {}
@@ -146,7 +145,7 @@ pub(crate) unsafe fn futex_load(uaddr: *const u32) -> Result<u32, ()> {
 pub(crate) unsafe fn futex_cmpxchg(uaddr: *mut u32, expected: u32, new: u32) -> Result<u32, ()> {
     loop {
         let mut fault = [0; 2];
-        let old = kern_miri_atomic_cmpxchg_u32_fallible(uaddr, expected, new, &mut fault);
+        let old = kern_miri_atomic_cmpxchg_u32(uaddr, expected, new, &mut fault);
         match after_access(&CMPXCHG, fault) {
             Resume::Done => return Ok(old),
             Resume::Again => {}

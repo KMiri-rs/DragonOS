@@ -884,7 +884,7 @@ impl ProcessManager {
 /// resume point: after this call (`switch_back`) if it ran before, else at the
 /// `rip` that `copy_thread` gave it.
 unsafe fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
-    use super::kmiri::{miri_create_new_thread, miri_switch_to};
+    use super::kmiri::{kern_miri_context_create, kern_miri_context_switch};
 
     // The task that runs when the first switch happens is the boot task of
     // this CPU, which runs on the thread `init/boot.rs` made.
@@ -907,7 +907,7 @@ unsafe fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
                 )
             };
             let thread =
-                miri_create_new_thread(start, rsp, rsp, rsp - (stack_max - KernelStack::SIZE));
+                kern_miri_context_create(start, rsp, rsp, rsp - (stack_max - KernelStack::SIZE));
             (*next).kmiri_thread = Some(thread);
             thread
         }
@@ -915,7 +915,7 @@ unsafe fn switch_to_inner(prev: *mut ArchPCBInfo, next: *mut ArchPCBInfo) {
     // `pushfq; pop [prev.rflags]; push [next.rflags]; popfq`.
     (*prev).rflags = insn::rflags() as usize;
     insn::set_rflags((*next).rflags as u64);
-    miri_switch_to(thread);
+    kern_miri_context_switch(thread);
     // Resumed at `switch_back`, through `switch_finish_hook`.
     crate::process::switch_finish_hook();
 }

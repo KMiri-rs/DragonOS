@@ -30,8 +30,7 @@ extern "Rust" {
     fn kern_miri_irq_is_enabled() -> bool;
     fn kern_miri_irq_disable();
     fn kern_miri_irq_enable();
-    fn kern_miri_halt();
-    fn kern_miri_wait_for_interrupt();
+    fn kern_miri_wait_for_interrupt(enable_irq: bool);
     fn kern_miri_current_cpu() -> usize;
 }
 
@@ -197,7 +196,7 @@ pub fn sti() {
 /// `sti; hlt`: interrupts are on, and the CPU halts until one is pending.
 pub fn enable_and_hlt() {
     // SAFETY: the primitive touches no memory of the kernel.
-    unsafe { kern_miri_halt() }
+    unsafe { kern_miri_wait_for_interrupt(true) }
 }
 
 /// `hlt` with interrupts as they are. The CPU wakes when an interrupt becomes
@@ -205,7 +204,7 @@ pub fn enable_and_hlt() {
 /// `loop { hlt }` of a parked CPU that is the same.
 pub fn hlt() {
     // SAFETY: the primitive touches no memory of the kernel.
-    unsafe { kern_miri_wait_for_interrupt() }
+    unsafe { kern_miri_wait_for_interrupt(false) }
 }
 
 /// `mov %rsp`: an address in the current frame. KMiri places a thread's

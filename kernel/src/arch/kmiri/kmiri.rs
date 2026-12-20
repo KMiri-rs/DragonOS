@@ -13,7 +13,7 @@ extern "Rust" {
     fn kern_miri_alloc_pages(paddr: usize, page_count: usize);
     fn kern_miri_dealloc_pages(paddr: usize, page_count: usize);
     fn kern_miri_pool_born(ptr: *mut u8, size: usize, align: usize);
-    fn kern_miri_pool_part_died(ptr: *mut u8, size: usize);
+    fn kern_miri_pool_died(ptr: *mut u8, size: usize);
     fn kern_miri_vmap_born(ptr: *mut u8, size: usize) -> *mut u8;
     fn kern_miri_vmap_died(ptr: *mut u8);
     fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
@@ -22,14 +22,14 @@ extern "Rust" {
     pub(crate) fn kern_miri_register_irq_entry(entry: extern "Rust" fn(u8));
     /// Creates a KMiri thread that starts at `func(arg)` on the stack
     /// `stack_end - stack_size..stack_end`, and returns its id.
-    pub(crate) fn miri_create_new_thread(
+    pub(crate) fn kern_miri_context_create(
         func: fn(usize),
         arg: usize,
         stack_end: usize,
         stack_size: usize,
     ) -> usize;
     /// Suspends the current KMiri thread and resumes `thread` on this CPU.
-    pub(crate) fn miri_switch_to(thread: usize);
+    pub(crate) fn kern_miri_context_switch(thread: usize);
     /// Starts CPU `cpu`, which is stopped, at `func(arg)` on the stack
     /// `stack_end - stack_size..stack_end`.
     pub(crate) fn kern_miri_start_cpu(
@@ -64,9 +64,9 @@ pub(crate) fn pages_born(paddr: usize, page_count: usize) {
 pub(crate) fn pages_died(paddr: usize, page_count: usize) {
     let vaddr = paddr + crate::arch::MMArch::PHYS_OFFSET;
     unsafe {
-        // Not `kern_miri_pool_died`: the allocator takes a block back in parts
-        // (eight pages page by page), and several blocks at once.
-        kern_miri_pool_part_died(vaddr as *mut u8, page_count * crate::arch::MMArch::PAGE_SIZE);
+        // A whole block or a part of one: the allocator takes a block back in
+        // parts (eight pages page by page), and several blocks at once.
+        kern_miri_pool_died(vaddr as *mut u8, page_count * crate::arch::MMArch::PAGE_SIZE);
         kern_miri_dealloc_pages(paddr, page_count);
     }
 }
