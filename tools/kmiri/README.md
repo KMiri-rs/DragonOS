@@ -33,6 +33,7 @@ assembly entry, exit and switch paths into Rust (`init/boot.rs`,
 marks the KMiri entry (`kmiri_entry` in `src/lib.rs`, which `kmiri_main.rs`
 here calls), the
 allocators telling KMiri which memory they hand out (`arch::kmiri`), the
+virtio HAL telling it which memory it hands to devices for DMA, the
 kernel stack size, the static keys, the futex accesses to user memory and
 three instructions outside the arch layer, which call the arch layer's
 translations. Changes without `cfg(miri)` apply to the native build as well

@@ -23,7 +23,11 @@ unsafe impl Hal for HalImpl {
             use_pool: false,
             ..Default::default()
         };
-        dma_alloc_pages_raw(pages, options)
+        let (paddr, vaddr) = dma_alloc_pages_raw(pages, options);
+        // KMiri bookkeeping: the pages are handed to the device.
+        #[cfg(miri)]
+        crate::arch::kmiri::dma_map(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        (paddr, vaddr)
     }
     /// @brief 释放用于DMA的内存页
     /// @param paddr 起始物理地址 pages 页数（4k一页）
@@ -33,6 +37,9 @@ unsafe impl Hal for HalImpl {
         vaddr: NonNull<u8>,
         pages: usize,
     ) -> i32 {
+        // KMiri bookkeeping: the device gives the pages back.
+        #[cfg(miri)]
+        crate::arch::kmiri::dma_unmap(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE);
         dma_dealloc_pages_raw(paddr, vaddr, pages)
     }
     /// @brief mmio物理地址转换为虚拟地址，不需要使用
@@ -60,16 +67,19 @@ unsafe impl Hal for HalImpl {
         if buf_len == 0 {
             return Err(virtio_drivers::Error::InvalidParam);
         }
-        // This is the fixed direct map, not a translation of arbitrary vmalloc pages.
-        if let Some(paddr) = MMArch::virt_2_phys(VirtAddr::new(buf_ptr as usize)) {
-            return Ok(paddr.data());
-        }
-        let pages = buf_len.div_ceil(MMArch::PAGE_SIZE);
         let direction = match dma_direction {
             BufferDirection::DriverToDevice => DmaDirection::ToDevice,
             BufferDirection::DeviceToDriver => DmaDirection::FromDevice,
             BufferDirection::Both => DmaDirection::Bidirectional,
         };
+        // This is the fixed direct map, not a translation of arbitrary vmalloc pages.
+        if let Some(paddr) = MMArch::virt_2_phys(VirtAddr::new(buf_ptr as usize)) {
+            // KMiri bookkeeping: the buffer is handed to the device.
+            #[cfg(miri)]
+            crate::arch::kmiri::dma_map(buf_ptr, buf_len, direction);
+            return Ok(paddr.data());
+        }
+        let pages = buf_len.div_ceil(MMArch::PAGE_SIZE);
         let (paddr, bounce_vaddr) = crate::mm::dma::try_dma_alloc_pages_raw(
             pages,
             DmaAllocOptions {
@@ -85,6 +95,9 @@ unsafe impl Hal for HalImpl {
         ) {
             core::ptr::copy_nonoverlapping(buf_ptr, bounce_vaddr.as_ptr(), buf_len);
         }
+        // KMiri bookkeeping: the bounce buffer is handed to the device.
+        #[cfg(miri)]
+        crate::arch::kmiri::dma_map(bounce_vaddr.as_ptr(), buf_len, direction);
         Ok(paddr)
     }
 
@@ -109,11 +122,17 @@ impl HalImpl {
     ) {
         let original = buffer.as_ptr() as *mut u8;
         if MMArch::virt_2_phys(VirtAddr::new(original as usize)).is_some() {
+            // KMiri bookkeeping: the device gives the buffer back.
+            #[cfg(miri)]
+            crate::arch::kmiri::dma_unmap(original, buffer.len());
             return;
         }
         let bounce = MMArch::phys_2_virt(PhysAddr::new(paddr))
             .expect("raw DMA allocation must be direct mapped");
         let bounce = NonNull::new(bounce.as_ptr::<u8>()).expect("raw DMA allocation is non-null");
+        // KMiri bookkeeping: the device gives the bounce buffer back.
+        #[cfg(miri)]
+        crate::arch::kmiri::dma_unmap(bounce.as_ptr(), buffer.len());
         if copy_back
             && matches!(
                 direction,
@@ -147,7 +166,7 @@ unsafe impl Hal for VirtioQueueHal {
             BufferDirection::DeviceToDriver => DmaDirection::FromDevice,
             BufferDirection::Both => DmaDirection::Bidirectional,
         };
-        crate::mm::dma::try_dma_alloc_pages_raw(
+        let (paddr, vaddr) = crate::mm::dma::try_dma_alloc_pages_raw(
             pages,
             DmaAllocOptions {
                 direction,
@@ -156,7 +175,11 @@ unsafe impl Hal for VirtioQueueHal {
                 ..Default::default()
             },
         )
-        .map_err(|_| virtio_drivers::Error::DmaError)
+        .map_err(|_| virtio_drivers::Error::DmaError)?;
+        // KMiri bookkeeping: the pages are handed to the device.
+        #[cfg(miri)]
+        crate::arch::kmiri::dma_map(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        Ok((paddr, vaddr))
     }
 
     unsafe fn dma_dealloc(paddr: usize, vaddr: NonNull<u8>, pages: usize) -> i32 {
