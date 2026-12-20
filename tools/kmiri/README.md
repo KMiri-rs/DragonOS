@@ -16,6 +16,8 @@ behavior in kernel code is reported where it happens.
   (FAT32 in an MBR partition) instead of the initramfs.
 - `kmiri-blk-1c.toml`: `kmiri-blk.toml` with one CPU.
 - `init.steps.toml`: the user program of all four, as steps of system calls.
+- `kmiri-user-irq.toml` with `user-irq.steps.toml`: two interrupts in a row
+  in user mode (below).
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
 - `run.sh`: builds the initramfs (or the disk image) and runs the kernel
@@ -117,6 +119,37 @@ makes a pipe, forks, reads what the child wrote to it and waits for the child
 returns what it returns natively but for the pid of the child (the machines
 differ in how many tasks the kernel has started by then), with a
 copy-on-write fault at the first write of each to the page they share.
+
+`kmiri-user-irq.toml` (`run.sh tools/kmiri/kmiri-user-irq.toml`) checks
+that an interrupt that arrives in user mode right after another one enters
+from user mode too, as natively, where `iretq` returns to user mode after the
+first. It is `kmiri.toml` with another user program, `user-irq.steps.toml`,
+which forks a child that exits at once and checks that it exited with status
+0, and with two IPIs at program points (`[[irq.inject]]`), the first time the
+child is in user mode (`user_mode` in `kernel/src/arch/kmiri/user.rs`): a
+clockevent IPI where `sti` turns interrupts on, then a reschedule IPI in
+`user_program_runs`. If the second one entered as from the kernel, the
+interrupt's exit, with a reschedule asked for, would leave RCU in the
+kernel's context; the child's `exit_group` would then panic ("invalid RCU
+context transition") and the parent would find a status other than 0.
+Expected: KMiri reports the two IPIs (`KMiri IRQ: ... action=injected`) and
+the steps below, then the power-off and exit code 0.
+
+```
+[kmiri user] step 0: syscall 9(0x0, 0x1000, 0x3, 0x22, 0xffffffffffffffff, 0x0)
+[kmiri user] step 0: returned 65536
+[kmiri user] step 1: page fault at 0x10000 (write, not present)
+[kmiri user] step 1: wrote 4 bytes at 0x10000
+[kmiri user] step 2: syscall 57()
+[kmiri user] child[1] starts: the child of step 2
+[kmiri user] child[1] step 0: syscall 231(0x0)
+[kmiri user] step 2: returned 22
+[kmiri user] step 3: syscall 61(0x16, 0x10000, 0x0, 0x0)
+[kmiri user] step 3: returned 22
+[kmiri user] step 4: checked 4 bytes at 0x10000
+[kmiri user] step 5: syscall 169(0xfee1dead, 0x28121969, 0x4321fedc, 0x0)
+[kmiri] ACPI shutdown (S5)
+```
 
 Natively (`make all ARCH=x86_64 KERNEL_FEATURES=initram` in `kernel/` with
 `INITRAM_PATH` set to the same initramfs, then QEMU `-machine q35,accel=tcg

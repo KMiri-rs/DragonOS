@@ -104,6 +104,7 @@ unsafe fn user_mode(frame: *mut TrapFrame) {
         USER_MODE.store(frame, Ordering::Release);
         sti();
         // An interrupt that is pending is delivered here.
+        user_program_runs();
         cli();
         if !USER_MODE.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() {
             // None arrived.
@@ -111,6 +112,13 @@ unsafe fn user_mode(frame: *mut TrapFrame) {
         }
     }
 }
+
+/// The user program between two of its steps, in `user_mode` with interrupts
+/// on: it takes no time, and does nothing that the kernel sees. A point where
+/// an interrupt arrives in user mode that a KMiri config can name
+/// (`[[irq.inject]]`, `tools/kmiri/kmiri-user-irq.toml`).
+#[inline(never)]
+fn user_program_runs() {}
 
 /// For the interrupt gate: the frame of the user program if the interrupt
 /// arrives in user mode, i.e. on the kernel stack of the task whose program is
