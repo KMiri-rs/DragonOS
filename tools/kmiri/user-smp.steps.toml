@@ -1,0 +1,134 @@
+# Three processes that compute on two CPUs (KMiri src/shims/kmiri_user.rs),
+# for kmiri-user-smp.toml. The parent and child "c" run on CPU 0, where
+# the timer interrupt preempts the one in user mode for the other; child "b"
+# runs on CPU 1. The parent checks that both children exited with status 0.
+
+[[step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+nr = 9
+args = ["0", "4096", "3", "0x22", "-1", "0"]
+name = "buf"
+expect = "> 0"
+[[step]]   # the CPU mask {0}
+write = "$buf"
+value = "1"
+size = 8
+[[step]]   # the status word of wait4, which the kernel overwrites
+write = "$buf+8"
+value = "0xffffffff"
+size = 4
+[[step]]   # sched_setaffinity(0, 8, buf): the parent runs on CPU 0, as its children do first
+nr = 203
+args = ["0", "8", "$buf"]
+expect = "0"
+[[step]]   # fork(): child "c"
+nr = 57
+child = "c"
+name = "c"
+expect = "> 0"
+[[step]]   # fork(): child "b"
+nr = 57
+child = "b"
+name = "b"
+expect = "> 0"
+# The parent computes for 20 ms, 10 times.
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]
+run = "20000000"
+[[step]]   # wait4(c, buf+8, 0, NULL)
+nr = 61
+args = ["$c", "$buf+8", "0", "0"]
+expect = "$c"
+[[step]]   # c exited with status 0
+check = "$buf+8"
+hex = "00000000"
+[[step]]
+write = "$buf+8"
+value = "0xffffffff"
+size = 4
+[[step]]   # wait4(b, buf+8, 0, NULL)
+nr = 61
+args = ["$b", "$buf+8", "0", "0"]
+expect = "$b"
+[[step]]   # b exited with status 0
+check = "$buf+8"
+hex = "00000000"
+[[step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL)
+nr = 169
+args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
+
+[[child]]
+name = "c"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]   # exit_group(0)
+nr = 231
+args = ["0"]
+
+[[child]]
+name = "b"
+[[child.step]]   # the CPU mask {1}
+write = "$buf"
+value = "2"
+size = 8
+[[child.step]]   # sched_setaffinity(0, 8, buf): b moves to CPU 1
+nr = 203
+args = ["0", "8", "$buf"]
+expect = "0"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]
+run = "20000000"
+[[child.step]]   # exit_group(0)
+nr = 231
+args = ["0"]

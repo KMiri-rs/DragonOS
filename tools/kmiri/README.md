@@ -18,6 +18,8 @@ behavior in kernel code is reported where it happens.
 - `init.steps.toml`: the user program of all four, as steps of system calls.
 - `kmiri-user-irq.toml` with `user-irq.steps.toml`: two interrupts in a row
   in user mode (below).
+- `kmiri-user-smp.toml` with `user-smp.steps.toml`: user mode on two CPUs at
+  once (below).
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
 - `run.sh`: builds the initramfs (or the disk image) and runs the kernel
@@ -150,6 +152,22 @@ the steps below, then the power-off and exit code 0.
 [kmiri user] step 5: syscall 169(0xfee1dead, 0x28121969, 0x4321fedc, 0x0)
 [kmiri] ACPI shutdown (S5)
 ```
+
+`kmiri-user-smp.toml` (`run.sh tools/kmiri/kmiri-user-smp.toml`) checks
+that a CPU entering or leaving user mode leaves the other CPU's user mode as
+it is: natively user mode is the privilege level of one CPU, and the port
+keeps one mark of user mode per CPU. It is `kmiri-smp.toml` with another user
+program, `user-smp.steps.toml`: `/init` forks two children, one that computes
+on CPU 0 beside it and one that moves to CPU 1, and checks that both exit
+with status 0. KMiri switches CPUs only at program points (`switch_rate =
+0`, `[[smp.switch]]`): where a child is about to turn interrupts on in
+`user_mode`, so that the children on the two CPUs enter user mode in turn;
+and a reschedule IPI arrives while a child is in user mode
+(`[[irq.inject]]` in `user_program_runs`). With one mark for both CPUs the
+IPI would find the other CPU's mark, or none, and enter as from the kernel;
+the child would then panic at its next entry into the kernel ("invalid RCU
+context transition") and `/init` would find a status other than 0.
+Expected: the power-off and exit code 0.
 
 Natively (`make all ARCH=x86_64 KERNEL_FEATURES=initram` in `kernel/` with
 `INITRAM_PATH` set to the same initramfs, then QEMU `-machine q35,accel=tcg
