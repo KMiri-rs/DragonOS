@@ -53,7 +53,7 @@ pub(crate) fn halt_current_cpu() -> ! {
             core::arch::asm!("hlt", options(nomem, nostack))
         };
         #[cfg(miri)]
-        crate::arch::x86_64::insn::hlt();
+        crate::arch::primitives::cpu_stop();
         #[cfg(any(not(target_arch = "x86_64"), feature = "pvm"))]
         core::hint::spin_loop();
     }

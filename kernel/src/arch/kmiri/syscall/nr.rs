@@ -160,7 +160,6 @@ pub const SYS_MUNLOCK: usize = 150;
 pub const SYS_MLOCKALL: usize = 151;
 pub const SYS_MUNLOCKALL: usize = 152;
 pub const SYS_VHANGUP: usize = 153;
-pub const SYS_MODIFY_LDT: usize = 154;
 pub const SYS_PIVOT_ROOT: usize = 155;
 pub const SYS__SYSCTL: usize = 156;
 pub const SYS_PRCTL: usize = 157;
@@ -518,7 +517,6 @@ pub fn syscall_number_to_str(syscall_number: usize) -> &'static str {
         151 => "SYS_MLOCKALL",
         152 => "SYS_MUNLOCKALL",
         153 => "SYS_VHANGUP",
-        154 => "SYS_MODIFY_LDT",
         155 => "SYS_PIVOT_ROOT",
         156 => "SYS__SYSCTL",
         157 => "SYS_PRCTL",

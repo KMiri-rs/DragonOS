@@ -400,9 +400,9 @@ impl ProcessControlBlock {
     pub(super) fn current_stop_frame_on_syscall_stack(&self) -> bool {
         #[cfg(not(miri))]
         let current_rsp = x86::current::registers::rsp() as usize;
-        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/x86_64_names.rs`).
+        // KMiri: the arch layer's `mov %rsp`.
         #[cfg(miri)]
-        let current_rsp = crate::arch::x86_64::insn::rsp();
+        let current_rsp = crate::arch::process::stack_address();
         let syscall_stack = self.syscall_stack();
         let start = syscall_stack.start_address().data();
         let end = syscall_stack.stack_max_address().data();

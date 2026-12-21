@@ -45,20 +45,6 @@ pub mod driver {
     }
 }
 
-pub mod insn {
-    /// `process/idle.rs`, `process/ptrace/operation.rs`: an address on the
-    /// current stack.
-    pub fn rsp() -> usize {
-        crate::arch::process::stack_address()
-    }
-
-    /// `debug/fatal.rs`, `smp/init.rs`: the end of a CPU's work, with
-    /// interrupts disabled.
-    pub fn hlt() -> ! {
-        crate::arch::primitives::cpu_stop()
-    }
-}
-
 pub mod mm {
     pub mod cache {
         use system_error::SystemError;
@@ -101,6 +87,3 @@ pub mod process {
 
     pub(crate) fn clear_current_debug_regs(_pcb: &ProcessControlBlock) {}
 }
-
-/// `libs/futex/futex.rs`: the accesses to user memory.
-pub(crate) use super::mm::user_access as uaccess;
