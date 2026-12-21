@@ -11,7 +11,7 @@ OUT=${OUT:-$HERE/out}
 TOML=$(realpath "${1:-$HERE/kmiri.toml}")
 mkdir -p "$OUT"/root/{dev,proc,sys} "$HERE/out"
 gcc -static -nostdlib -fno-stack-protector -fno-pie -no-pie -O1 -o "$OUT/root/init" "$HERE/init.c"
-if grep -q '^\[\[virtio_blk_pci\]\]' "$TOML"; then
+if grep -q '^\[\[virtio_blk\]\]' "$TOML"; then
     # FAT32 in an MBR partition, as the native default disk image; the configuration names
     # the image relative to its own directory.
     PATH=$PATH:/usr/sbin:/sbin

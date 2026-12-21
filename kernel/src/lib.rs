@@ -90,7 +90,7 @@ mod syscall;
 mod text_patch;
 mod time;
 mod tracepoint;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 mod virt;
 
 #[macro_use]

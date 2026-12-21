@@ -95,6 +95,7 @@ impl UserRegsStruct {
 
     /// Construct from a TrapFrame (GETREGS path).
     /// Note that orig_ax takes TrapFrame.errcode (the syscall number during a syscall).
+    #[cfg(not(miri))]
     pub fn from_trap_frame(frame: &TrapFrame) -> Self {
         Self {
             r15: frame.r15,
@@ -127,10 +128,38 @@ impl UserRegsStruct {
         }
     }
 
+    /// The registers of KMiri's machine: those of the system call interface,
+    /// the program counter, the stack pointer and the thread's local storage.
+    /// The others, which it does not have, read as zero.
+    #[cfg(miri)]
+    pub fn from_trap_frame(frame: &TrapFrame) -> Self {
+        let args = frame.syscall_args().map(|arg| arg as u64);
+        Self {
+            di: args[0],
+            si: args[1],
+            dx: args[2],
+            r10: args[3],
+            r8: args[4],
+            r9: args[5],
+            ax: frame.get_syscall_return() as u64,
+            // SAFETY: Outside a system call this is `None`.
+            orig_ax: unsafe { frame.syscall_nr() }.map_or(u64::MAX, |nr| nr as u64),
+            ip: frame.pc() as u64,
+            sp: frame.stack_pointer() as u64,
+            fs_base: frame.tls() as u64,
+            // The selectors of a 64-bit user program, which a tracer looks at
+            // and has to write back.
+            cs: 0x33,
+            ss: 0x2b,
+            ..Self::default()
+        }
+    }
+
     /// Write back to a TrapFrame (SETREGS path).
     /// Safety checks:
     /// - cs/ss must be RPL=3 and non-zero (prevents ring-0 injection)
     /// - rflags only allows the FLAG_MASK bits through, preserving the frame's non-masked bits (prevents clearing IF and hanging user mode)
+    #[cfg(not(miri))]
     pub fn write_to_trap_frame(&self, frame: &mut TrapFrame) -> Result<(), SystemError> {
         self.validate_segment_selectors()?;
         let cs = Self::checked_selector(self.cs, true)? as u64;
@@ -165,6 +194,20 @@ impl UserRegsStruct {
         frame.ss = ss;
         frame.ds = ds;
         frame.es = es;
+        Ok(())
+    }
+
+    /// Write back the registers KMiri's machine has.
+    #[cfg(miri)]
+    pub fn write_to_trap_frame(&self, frame: &mut TrapFrame) -> Result<(), SystemError> {
+        self.validate_segment_selectors()?;
+        let args = [self.di, self.si, self.dx, self.r10, self.r8, self.r9];
+        frame.set_syscall_args(args.map(|arg| arg as usize));
+        frame.set_return_value(self.ax as usize);
+        frame.set_syscall_nr(self.orig_ax as usize);
+        frame.set_pc(self.ip as usize);
+        frame.set_stack_pointer(self.sp as usize);
+        frame.set_tls(self.fs_base as usize);
         Ok(())
     }
 }
@@ -357,9 +400,9 @@ impl ProcessControlBlock {
     pub(super) fn current_stop_frame_on_syscall_stack(&self) -> bool {
         #[cfg(not(miri))]
         let current_rsp = x86::current::registers::rsp() as usize;
-        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/insn.rs`).
+        // KMiri: the arch layer's `mov %rsp`.
         #[cfg(miri)]
-        let current_rsp = crate::arch::x86_64::insn::rsp();
+        let current_rsp = crate::arch::process::stack_address();
         let syscall_stack = self.syscall_stack();
         let start = syscall_stack.start_address().data();
         let end = syscall_stack.stack_max_address().data();
@@ -448,6 +491,7 @@ impl ProcessControlBlock {
             let frame = unsafe { &*self.trap_frame_ptr_for(ps.stop_frame_on_syscall_stack) };
             let mut regs = UserRegsStruct::from_trap_frame(frame);
             // fs/gs base are not in the TrapFrame: read them from the ArchPCBInfo authoritative storage (the latest values were read back at switch-out).
+            #[cfg(not(miri))]
             {
                 let arch = self.arch_info_irqsave();
                 regs.fs_base = if expose_legacy_descriptor_base {
@@ -493,6 +537,7 @@ impl ProcessControlBlock {
             let frame = unsafe { &mut *self.trap_frame_ptr_for(ps.stop_frame_on_syscall_stack) };
             regs.write_to_trap_frame(frame)?;
             // Write fs/gs base into the ArchPCBInfo authoritative storage; only touches memory, not hardware,
+            #[cfg(not(miri))]
             {
                 let mut arch = self.arch_info_irqsave();
                 arch.set_fsbase(regs.fs_base as usize);
@@ -500,6 +545,7 @@ impl ProcessControlBlock {
                 arch.set_fs_selector(regs.fs as u16);
                 arch.set_gs_selector(regs.gs as u16);
             }
+            #[cfg(not(miri))]
             if frame.rflags & X86_EFLAGS_TF != 0 {
                 ps.forced_trap_flag = false;
             } else if ps.forced_trap_flag {
@@ -837,22 +883,21 @@ impl ProcessControlBlock {
         // Read the trap frame to fill in ip/sp/nr/args.
         // SAFETY: The re-verification passed; the tracee is still in a ptrace-stop and the TrapFrame is stable.
         let frame = unsafe { &*self.trap_frame_ptr_for(ps.stop_frame_on_syscall_stack) };
+        let regs = UserRegsStruct::from_trap_frame(frame);
         // AUDIT_ARCH_X86_64 (the only supported architecture on x86_64; switch to arch-provided when multi-arch).
         let arch: u32 = AUDIT_ARCH_X86_64;
-        let mut info = PtraceSyscallInfo::new(arch, frame.rip, frame.rsp);
+        let mut info = PtraceSyscallInfo::new(arch, regs.ip, regs.sp);
         match op {
             PtraceSyscallInfoOp::Entry | PtraceSyscallInfoOp::Seccomp => {
-                let nr = frame.errcode;
-                let args = [
-                    frame.rdi, frame.rsi, frame.rdx, frame.r10, frame.r8, frame.r9,
-                ];
+                let nr = regs.orig_ax;
+                let args = [regs.di, regs.si, regs.dx, regs.r10, regs.r8, regs.r9];
                 info = info.with_entry(nr, args);
                 if op == PtraceSyscallInfoOp::Seccomp {
                     info = info.with_seccomp(nr, args, ret_data);
                 }
             }
             PtraceSyscallInfoOp::Exit => {
-                let rval = frame.rax as i64;
+                let rval = regs.ax as i64;
                 let is_error = syscall_retval_is_error(rval);
                 info = info.with_exit(rval, is_error);
             }

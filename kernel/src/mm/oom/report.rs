@@ -13,7 +13,7 @@ pub(crate) fn report(arguments: fmt::Arguments<'_>) {
     let _ = record.write_fmt(arguments);
     Logger.try_log_text(LogLevel::ERR, record.as_str());
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         use crate::time::{Duration, Instant};
         let deadline = Instant::now() + Duration::from_millis(10);
@@ -33,6 +33,8 @@ pub(crate) fn report(arguments: fmt::Arguments<'_>) {
     }
     #[cfg(target_arch = "riscv64")]
     crate::arch::driver::sbi::console_putstr(record.as_bytes());
+    #[cfg(miri)]
+    crate::arch::kmiri::console_write(record.as_bytes());
     // LoongArch's existing UART polls without a deadline. Preserve the fallible
     // kmsg record there instead of making OOM recovery wait indefinitely.
 }

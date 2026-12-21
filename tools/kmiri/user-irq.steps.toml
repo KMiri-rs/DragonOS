@@ -15,6 +15,8 @@ nr = 57
 child = "child"
 name = "pid"
 expect = "> 0"
+[[step]]   # the parent computes for 20 ms: it is runnable while the child starts
+run = "20000000"
 [[step]]   # wait4(pid, buf, 0, NULL)
 nr = 61
 args = ["$pid", "$buf", "0", "0"]

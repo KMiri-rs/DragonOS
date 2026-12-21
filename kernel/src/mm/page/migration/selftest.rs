@@ -558,6 +558,7 @@ fn repeated() -> bool {
     f.unmap()
 }
 
+#[cfg(not(miri))]
 fn pin_hva(
     mm: &Arc<AddressSpace>,
     address: VirtAddr,
@@ -572,6 +573,7 @@ fn pin_hva(
     Err(SystemError::EAGAIN_OR_EWOULDBLOCK)
 }
 
+#[cfg(not(miri))]
 fn atomic_hva(details: &mut String) -> bool {
     let Ok(f) = Fixture::new(false) else {
         let _ = writeln!(details, "hva_stage=fixture");
@@ -655,6 +657,7 @@ pub(crate) fn report() -> String {
         ("rollback_stages", rollback()),
         ("unsupported_lru", unsupported_lru()),
         ("repeated_migration", repeated()),
+        #[cfg(not(miri))]
         ("atomic_hva_pin", atomic_hva(&mut details)),
         (
             "ownership_freeze_before_copy",

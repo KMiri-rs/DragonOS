@@ -85,11 +85,11 @@ fn do_start_kernel() {
     kthread_init();
     setup_arch_post().expect("setup_arch_post failed");
     clocksource_boot_finish();
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     crate::driver::clocksource::kvm_clock::init_boot_wall_clock();
     init_kernel_services();
 
-    #[cfg(all(target_arch = "x86_64", feature = "kvm"))]
+    #[cfg(all(target_arch = "x86_64", not(miri), feature = "kvm"))]
     if crate::arch::vm::vmx::vmx_init().is_err() {
         log::warn!("vmx init failed, will not be enabled");
     }

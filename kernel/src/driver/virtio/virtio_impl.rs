@@ -26,7 +26,7 @@ unsafe impl Hal for HalImpl {
         let (paddr, vaddr) = dma_alloc_pages_raw(pages, options);
         // KMiri bookkeeping: the pages are handed to the device.
         #[cfg(miri)]
-        crate::arch::kmiri::dma_map(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        crate::arch::kmiri::dma_map(paddr, vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
         (paddr, vaddr)
     }
     /// @brief 释放用于DMA的内存页
@@ -39,7 +39,7 @@ unsafe impl Hal for HalImpl {
     ) -> i32 {
         // KMiri bookkeeping: the device gives the pages back.
         #[cfg(miri)]
-        crate::arch::kmiri::dma_unmap(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE);
+        crate::arch::kmiri::dma_unmap(paddr, pages * MMArch::PAGE_SIZE);
         dma_dealloc_pages_raw(paddr, vaddr, pages)
     }
     /// @brief mmio物理地址转换为虚拟地址，不需要使用
@@ -76,7 +76,7 @@ unsafe impl Hal for HalImpl {
         if let Some(paddr) = MMArch::virt_2_phys(VirtAddr::new(buf_ptr as usize)) {
             // KMiri bookkeeping: the buffer is handed to the device.
             #[cfg(miri)]
-            crate::arch::kmiri::dma_map(buf_ptr, buf_len, direction);
+            crate::arch::kmiri::dma_map(paddr.data(), buf_ptr, buf_len, direction);
             return Ok(paddr.data());
         }
         let pages = buf_len.div_ceil(MMArch::PAGE_SIZE);
@@ -97,7 +97,7 @@ unsafe impl Hal for HalImpl {
         }
         // KMiri bookkeeping: the bounce buffer is handed to the device.
         #[cfg(miri)]
-        crate::arch::kmiri::dma_map(bounce_vaddr.as_ptr(), buf_len, direction);
+        crate::arch::kmiri::dma_map(paddr, bounce_vaddr.as_ptr(), buf_len, direction);
         Ok(paddr)
     }
 
@@ -124,7 +124,7 @@ impl HalImpl {
         if MMArch::virt_2_phys(VirtAddr::new(original as usize)).is_some() {
             // KMiri bookkeeping: the device gives the buffer back.
             #[cfg(miri)]
-            crate::arch::kmiri::dma_unmap(original, buffer.len());
+            crate::arch::kmiri::dma_unmap(paddr, buffer.len());
             return;
         }
         let bounce = MMArch::phys_2_virt(PhysAddr::new(paddr))
@@ -132,7 +132,7 @@ impl HalImpl {
         let bounce = NonNull::new(bounce.as_ptr::<u8>()).expect("raw DMA allocation is non-null");
         // KMiri bookkeeping: the device gives the bounce buffer back.
         #[cfg(miri)]
-        crate::arch::kmiri::dma_unmap(bounce.as_ptr(), buffer.len());
+        crate::arch::kmiri::dma_unmap(paddr, buffer.len());
         if copy_back
             && matches!(
                 direction,
@@ -178,7 +178,7 @@ unsafe impl Hal for VirtioQueueHal {
         .map_err(|_| virtio_drivers::Error::DmaError)?;
         // KMiri bookkeeping: the pages are handed to the device.
         #[cfg(miri)]
-        crate::arch::kmiri::dma_map(vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        crate::arch::kmiri::dma_map(paddr, vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
         Ok((paddr, vaddr))
     }
 

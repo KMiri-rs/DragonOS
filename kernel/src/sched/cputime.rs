@@ -188,10 +188,10 @@ impl KernelCpuStat {
 /// Cumulative steal is optional, and belongs to the target CPU, not the reader.
 #[inline]
 pub(super) fn steal_clock(cpu: ProcessorId) -> Option<u64> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     return crate::arch::kvm_para::steal_time::read(cpu);
 
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     {
         let _ = cpu;
         None

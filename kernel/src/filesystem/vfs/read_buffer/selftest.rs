@@ -289,7 +289,7 @@ fn fragmented_staging() -> bool {
 pub(crate) fn report() -> String {
     let _serial = TEST_LOCK.lock();
     let cases = [
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         (
             "mouse_read_contract",
             crate::driver::input::ps2_mouse::ps_mouse_device::selftest::run(),

@@ -559,7 +559,10 @@ fn seccomp_arch() -> u32 {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 fn instruction_pointer(frame: &TrapFrame) -> u64 {
-    frame.rip() as u64
+    #[cfg(miri)]
+    return frame.pc() as u64;
+    #[cfg(not(miri))]
+    return frame.rip() as u64;
 }
 
 #[cfg(target_arch = "riscv64")]
@@ -577,7 +580,12 @@ fn instruction_pointer(frame: &TrapFrame) -> u64 {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 fn rollback_syscall(frame: &mut TrapFrame, _syscall_num: usize) {
-    frame.rax = frame.errcode;
+    #[cfg(miri)]
+    frame.set_return_value(_syscall_num);
+    #[cfg(not(miri))]
+    {
+        frame.rax = frame.errcode;
+    }
 }
 
 #[cfg(target_arch = "riscv64")]
@@ -595,7 +603,7 @@ fn rollback_syscall(frame: &mut TrapFrame, syscall_num: usize) {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 fn frame_syscall_return(frame: &TrapFrame) -> usize {
-    frame.rax as usize
+    frame.get_syscall_return()
 }
 
 #[cfg(target_arch = "riscv64")]
@@ -614,6 +622,9 @@ fn frame_syscall_return(frame: &TrapFrame) -> usize {
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 pub(crate) fn frame_syscall_args(frame: &TrapFrame) -> [usize; 6] {
+    #[cfg(miri)]
+    return frame.syscall_args();
+    #[cfg(not(miri))]
     [
         frame.rdi as usize,
         frame.rsi as usize,

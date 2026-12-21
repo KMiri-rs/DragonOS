@@ -25,7 +25,7 @@ pub fn smp_ap_start_stage2() -> ! {
         // Withdraw GP responsibility before publishing completion and
         // entering the terminal park where this AP can no longer report.
         crate::rcu::cpu_dying(cpu);
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         crate::arch::kvm_para::shutdown_time();
         smp_cpu_manager().complete_ap_thread(true, Err(error));
         park_failed_ap();
@@ -51,10 +51,10 @@ fn park_failed_ap() -> ! {
     loop {
         unsafe { x86::halt() };
     }
-    // KMiri: the arch layer's `hlt` (`arch/kmiri/insn.rs`).
+    // KMiri: the arch layer's `hlt`.
     #[cfg(all(target_arch = "x86_64", miri))]
     loop {
-        crate::arch::x86_64::insn::hlt();
+        crate::arch::primitives::cpu_stop();
     }
 
     #[cfg(target_arch = "riscv64")]
@@ -71,7 +71,7 @@ fn park_failed_ap() -> ! {
 #[inline(never)]
 pub(crate) fn do_ap_start_stage2() -> Result<(), system_error::SystemError> {
     info!("Successfully started AP {}", smp_get_processor_id().data());
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         crate::arch::x86_64::mm::X86_64MMArch::init_current_cpu_nxe();
         crate::driver::clocksource::kvm_clock::kvmclock_init_secondary()?;

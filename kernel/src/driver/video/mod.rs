@@ -155,13 +155,13 @@ impl VideoRefreshManager {
     }
 
     /// 在riscv64平台下暂时不支持
-    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
+    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64", miri))]
     pub unsafe fn video_init() -> Result<(), SystemError> {
         return Err(SystemError::ENOSYS);
     }
 
     /// 此函数用于初始化显示驱动，为后续的图形输出做好准备。
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     pub unsafe fn video_init() -> Result<(), SystemError> {
         use crate::{
             arch::driver::video::arch_video_early_init,

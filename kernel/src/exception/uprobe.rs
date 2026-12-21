@@ -44,6 +44,7 @@ const RFLAGS_TF: u64 = 1 << 8;
 /// instruction; otherwise it delivers `SIGTRAP(TRAP_BRKPT)`.
 ///
 /// The caller (`do_int3`) has guaranteed that `is_from_user()` is true.
+#[cfg(not(miri))]
 pub fn uprobe_breakpoint_handler(frame: &mut TrapFrame) -> Result<(), SystemError> {
     let break_addr = frame.break_address(); // = rip - 1 = probe_vaddr (raw rip is preserved,
                                             // for BPF callbacks to retrieve the original probe address via break_address() — the batch3↔batch4 runtime contract).
@@ -141,6 +142,7 @@ pub fn uprobe_breakpoint_handler(frame: &mut TrapFrame) -> Result<(), SystemErro
 /// address stored at the faulting `rsp` for the mm trampoline so the function
 /// return traps back into the kernel. Best-effort: any failure leaves the
 /// stack untouched.
+#[cfg(not(miri))]
 fn prepare_uretprobe(
     pcb: &Arc<ProcessControlBlock>,
     mm: &Arc<crate::mm::ucontext::AddressSpace>,
@@ -198,6 +200,7 @@ fn prepare_uretprobe(
 /// original return IP, then resume at that original return
 /// address. Invalidated frames are discarded using the Linux stack-liveness
 /// checks; a trampoline hit without a return instance receives SIGILL.
+#[cfg(not(miri))]
 fn handle_uretprobe_trampoline(
     frame: &mut TrapFrame,
     pcb: &Arc<ProcessControlBlock>,
@@ -261,6 +264,7 @@ impl UprobeDebugOutcome {
     };
 }
 
+#[cfg(not(miri))]
 pub fn uprobe_debug_handler(
     frame: &mut TrapFrame,
     dr6: u64,
@@ -334,6 +338,7 @@ pub fn uprobe_debug_handler(
 ///
 /// Following the pattern of `do_undefined_opcode` sending `SIGILL`: enable interrupts
 /// first, then deliver the signal. `si_addr` is set to the breakpoint address.
+#[cfg(not(miri))]
 fn send_sigtrap_brkpt(frame: &mut TrapFrame, break_addr: usize) -> Result<(), SystemError> {
     // If this #BP came from the XOL instruction itself, it is a synchronous exception
     // that will definitely deliver a signal.
@@ -357,7 +362,8 @@ fn send_sigtrap_brkpt(frame: &mut TrapFrame, break_addr: usize) -> Result<(), Sy
 }
 
 fn restore_after_abort(frame: &mut TrapFrame, state: &ActiveXol) {
-    frame.set_rip(state.probe_vaddr);
+    frame.set_pc(state.probe_vaddr);
+    #[cfg(not(miri))]
     if state.orig_tf {
         frame.rflags |= RFLAGS_TF;
     } else {

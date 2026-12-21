@@ -48,16 +48,18 @@ pub(crate) fn allocation_failure(layout: Layout) -> ! {
 pub(crate) fn halt_current_cpu() -> ! {
     unsafe { CurrentIrqArch::interrupt_disable() };
     loop {
-        #[cfg(all(target_arch = "x86_64", not(feature = "pvm")))]
+        #[cfg(all(target_arch = "x86_64", not(miri), not(feature = "pvm")))]
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack))
         };
+        #[cfg(miri)]
+        crate::arch::primitives::cpu_stop();
         #[cfg(any(not(target_arch = "x86_64"), feature = "pvm"))]
         core::hint::spin_loop();
     }
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 fn report_bytes(bytes: &[u8]) {
     // COM1 is the bootstrap diagnostic UART. Bypass driver ownership and
     // clocks: terminal diagnostics may be lost/interleaved, never block on
@@ -76,6 +78,11 @@ fn report_bytes(bytes: &[u8]) {
         }
         unsafe { x86::io::outb(0x3f8, byte) };
     }
+}
+
+#[cfg(miri)]
+fn report_bytes(bytes: &[u8]) {
+    crate::arch::kmiri::console_write(bytes);
 }
 
 #[cfg(not(target_arch = "x86_64"))]

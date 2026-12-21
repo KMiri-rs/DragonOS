@@ -1,10 +1,11 @@
-# Three processes for kmiri-user-smp.toml (KMiri src/shims/kmiri_user.rs): two
-# children that enter and leave user mode at the same time on two CPUs, child
-# "b" on CPU 1 and child "c" on CPU 0. The parent forks "c" only when "b" has
-# moved to CPU 1 and says so through a pipe, so that neither is done before the
-# other starts. The children make system calls: in a `run` step the CPU would be
-# halted, and the switch points could not hand over to it. The parent checks
-# that both children exited with status 0.
+# Five processes for kmiri-user-smp.toml (KMiri src/shims/kmiri_user.rs): four
+# children that enter and leave user mode at the same time on two CPUs, two "b"
+# on CPU 1 and two "c" on CPU 0, so that every timer interrupt finds another
+# child to switch to. The two "b" move to CPU 1 and say so through a pipe; then
+# the parent forks the "c" and lets all four go at once through another pipe.
+# The children make system calls: in a `run` step the CPU would be halted, and
+# the switch points could not hand over to it. The parent checks that all
+# children exited with status 0.
 
 [[step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
 nr = 9
@@ -19,7 +20,7 @@ size = 8
 write = "$buf+8"
 value = "0xffffffff"
 size = 4
-[[step]]   # pipe2(buf+16, 0)
+[[step]]   # pipe2(buf+16, 0): "b" is on CPU 1
 nr = 293
 args = ["$buf+16", "0"]
 expect = "0"
@@ -31,6 +32,18 @@ name = "r"
 load = "$buf+20"
 size = 4
 name = "w"
+[[step]]   # pipe2(buf+32, 0): the children go
+nr = 293
+args = ["$buf+32", "0"]
+expect = "0"
+[[step]]
+load = "$buf+32"
+size = 4
+name = "go_r"
+[[step]]
+load = "$buf+36"
+size = 4
+name = "go_w"
 [[step]]   # sched_setaffinity(0, 8, buf): the parent runs on CPU 0, as its children do first
 nr = 203
 args = ["0", "8", "$buf"]
@@ -38,7 +51,16 @@ expect = "0"
 [[step]]   # fork(): child "b"
 nr = 57
 child = "b"
-name = "b"
+name = "b1"
+expect = "> 0"
+[[step]]   # read(r, buf+24, 1): "b" is on CPU 1
+nr = 0
+args = ["$r", "$buf+24", "1"]
+expect = "1"
+[[step]]   # fork(): child "b"
+nr = 57
+child = "b"
+name = "b2"
 expect = "> 0"
 [[step]]   # read(r, buf+24, 1): "b" is on CPU 1
 nr = 0
@@ -47,24 +69,55 @@ expect = "1"
 [[step]]   # fork(): child "c"
 nr = 57
 child = "c"
-name = "c"
+name = "c1"
 expect = "> 0"
-[[step]]   # wait4(c, buf+8, 0, NULL)
+[[step]]   # fork(): child "c"
+nr = 57
+child = "c"
+name = "c2"
+expect = "> 0"
+[[step]]   # write(go_w, buf, 4): the four children go
+nr = 1
+args = ["$go_w", "$buf", "4"]
+expect = "4"
+[[step]]   # wait4(c1, buf+8, 0, NULL)
 nr = 61
-args = ["$c", "$buf+8", "0", "0"]
-expect = "$c"
-[[step]]   # c exited with status 0
+args = ["$c1", "$buf+8", "0", "0"]
+expect = "$c1"
+[[step]]   # c1 exited with status 0
 check = "$buf+8"
 hex = "00000000"
 [[step]]
 write = "$buf+8"
 value = "0xffffffff"
 size = 4
-[[step]]   # wait4(b, buf+8, 0, NULL)
+[[step]]   # wait4(c2, buf+8, 0, NULL)
 nr = 61
-args = ["$b", "$buf+8", "0", "0"]
-expect = "$b"
-[[step]]   # b exited with status 0
+args = ["$c2", "$buf+8", "0", "0"]
+expect = "$c2"
+[[step]]   # c2 exited with status 0
+check = "$buf+8"
+hex = "00000000"
+[[step]]
+write = "$buf+8"
+value = "0xffffffff"
+size = 4
+[[step]]   # wait4(b1, buf+8, 0, NULL)
+nr = 61
+args = ["$b1", "$buf+8", "0", "0"]
+expect = "$b1"
+[[step]]   # b1 exited with status 0
+check = "$buf+8"
+hex = "00000000"
+[[step]]
+write = "$buf+8"
+value = "0xffffffff"
+size = 4
+[[step]]   # wait4(b2, buf+8, 0, NULL)
+nr = 61
+args = ["$b2", "$buf+8", "0", "0"]
+expect = "$b2"
+[[step]]   # b2 exited with status 0
 check = "$buf+8"
 hex = "00000000"
 [[step]]   # reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_POWER_OFF, NULL)
@@ -73,6 +126,10 @@ args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
 
 [[child]]
 name = "c"
+[[child.step]]   # read(go_r, buf+40, 1): the parent says go
+nr = 0
+args = ["$go_r", "$buf+40", "1"]
+expect = "1"
 [[child.step]]   # getpid(): into the kernel and back to user mode
 nr = 39
 expect = "> 0"
@@ -120,6 +177,10 @@ expect = "0"
 [[child.step]]   # write(w, buf, 1): the parent goes on
 nr = 1
 args = ["$w", "$buf", "1"]
+expect = "1"
+[[child.step]]   # read(go_r, buf+40, 1): the parent says go
+nr = 0
+args = ["$go_r", "$buf+40", "1"]
 expect = "1"
 [[child.step]]   # getpid(): into the kernel and back to user mode
 nr = 39

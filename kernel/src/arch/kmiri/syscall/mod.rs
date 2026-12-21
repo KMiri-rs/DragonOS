@@ -1,148 +1,51 @@
-#![allow(function_casts_as_integer)]
-
-use crate::{
-    arch::{ipc::signal::X86_64SignalArch, CurrentIrqArch},
-    exception::InterruptArch,
-    ipc::signal_types::SignalArch,
-    libs::align::SafeForZero,
-    mm::VirtAddr,
-    process::ProcessManager,
-    syscall::{Syscall, SYS_SCHED},
-};
-use log::debug;
+//! System calls: from the registers of the user program to the kernel's table
+//! and back.
 use system_error::SystemError;
 
-use super::insn;
-use super::interrupt::{entry::set_system_trap_gate, TrapFrame};
+use super::{interrupt::TrapFrame, CurrentIrqArch, CurrentSignalArch};
+use crate::{
+    exception::InterruptArch,
+    ipc::signal_types::SignalArch,
+    process::{ProcessFlags, ProcessManager},
+    syscall::{Syscall, SYS_SCHED},
+};
 
-#[path = "../../x86_64/syscall/nr.rs"]
 pub mod nr;
-#[path = "../../x86_64/syscall/sys_arch_prctl.rs"]
-mod sys_arch_prctl;
-#[path = "../../x86_64/syscall/sys_rt_sigreturn.rs"]
-mod sys_rt_sigreturn;
+mod rt_sigreturn;
 
-/// ### 存储PCB系统调用栈以及在syscall过程中暂存用户态rsp的结构体
-///
-/// 在syscall指令中将会从该结构体中读取系统调用栈和暂存rsp,
-/// 使用`gsbase`寄存器实现，后续如果需要使用gsbase寄存器，需要相应设置正确的偏移量
-#[repr(C)]
-#[derive(Debug, Clone)]
-pub(super) struct X86_64GSData {
-    pub(super) kaddr: VirtAddr,
-    pub(super) uaddr: VirtAddr,
-}
-
-impl X86_64GSData {
-    /// ### 设置系统调用栈，将会在下一个调度后写入KernelGsbase
-    pub fn set_kstack(&mut self, kstack: VirtAddr) {
-        self.kaddr = kstack;
-    }
-}
-
-unsafe impl SafeForZero for X86_64GSData {}
-
-extern "C" {
-    fn syscall_int();
-    fn syscall_64();
-}
-
-macro_rules! syscall_return {
-    ($val:expr, $regs:expr, $show:expr) => {{
-        let ret = $val;
-        $regs.rax = ret as u64;
-
-        if $show {
-            let pid = ProcessManager::current_pcb().raw_pid();
-            debug!("syscall return:pid={:?},ret= {:?}\n", pid, ret as isize);
-        }
-
-        unsafe {
-            CurrentIrqArch::interrupt_disable();
-        }
-        return;
-    }};
-}
-
-#[no_mangle]
-pub extern "sysv64" fn syscall_handler(frame: &mut TrapFrame) {
-    // 系统调用进入时，把系统调用号存入errcode字段，以便在syscall_handler退出后，仍能获取到系统调用号
-    frame.errcode = frame.rax;
-    let syscall_num = frame.rax as usize;
-    // The syscall entry unconditionally sets pt_regs->ax to -ENOSYS (the errcode field has already saved the syscall number).
-    // This happens before any ptrace/seccomp checks. Neither the SYSEMU skip nor normal dispatch relies on frame.rax as input.
-    frame.rax = SystemError::ENOSYS.to_posix_errno() as i64 as u64;
+/// The system call of the registers `frame`, and what the kernel does before
+/// it returns to user mode.
+pub(super) fn syscall_handler(frame: &mut TrapFrame) {
+    // `leave_user` keeps the number, `frame` the result: preset to ENOSYS
+    // before any ptrace/seccomp check, as Linux does.
+    let nr = unsafe { frame.syscall_nr() }.unwrap();
+    frame.set_return_value(SystemError::ENOSYS.to_posix_errno() as isize as usize);
     // 防止sys_sched由于超时无法退出导致的死锁
-    if syscall_num == SYS_SCHED {
-        unsafe {
-            CurrentIrqArch::interrupt_disable();
-        }
+    if nr == SYS_SCHED {
+        unsafe { CurrentIrqArch::interrupt_disable() };
     } else {
-        unsafe {
-            CurrentIrqArch::interrupt_enable();
-        }
+        unsafe { CurrentIrqArch::interrupt_enable() };
     }
 
-    let args = [
-        frame.rdi as usize,
-        frame.rsi as usize,
-        frame.rdx as usize,
-        frame.r10 as usize,
-        frame.r8 as usize,
-        frame.r9 as usize,
-    ];
-    let show = false;
-
-    if show {
-        let pid = ProcessManager::current_pcb().raw_pid();
-        debug!("syscall: pid: {:?}, num={:?}\n", pid, syscall_num);
-    }
-
-    // Execute the syscall (catch_handle writes the return value into frame.rax internally)
-    let mut syscall_handle = || -> u64 {
-        Syscall::catch_handle(syscall_num, &args, frame)
-            .unwrap_or_else(|e| e.to_posix_errno() as usize) as u64
-    };
-    let _ = syscall_handle();
+    let args = frame.syscall_args();
+    // `catch_handle` leaves the result in `frame`.
+    let _ = Syscall::catch_handle(nr, &args, frame);
 
     if ProcessManager::current_pcb()
         .flags()
-        .contains(crate::process::ProcessFlags::NEED_MEMORY_HIGH)
+        .contains(ProcessFlags::NEED_MEMORY_HIGH)
     {
-        unsafe {
-            CurrentIrqArch::interrupt_enable();
-        }
+        unsafe { CurrentIrqArch::interrupt_enable() };
         crate::cgroup::memory::high::handle_user_return();
     }
 
     // Handle signals/ptrace-stop before returning to user mode
-    unsafe {
-        <X86_64SignalArch as SignalArch>::do_signal_or_restart(frame);
-    }
-    syscall_return!(frame.rax as usize, frame, show);
+    unsafe { <CurrentSignalArch as SignalArch>::do_signal_or_restart(frame) };
+    unsafe { CurrentIrqArch::interrupt_disable() };
 }
 
 /// 系统调用初始化
 pub fn arch_syscall_init() -> Result<(), SystemError> {
-    // info!("arch_syscall_init\n");
-    unsafe { set_system_trap_gate(0x80, 0, VirtAddr::new(syscall_int as usize)) }; // 系统调用门
-    unsafe { init_syscall_64() };
-    return Ok(());
-}
-
-/// syscall指令初始化函数
-pub(super) unsafe fn init_syscall_64() {
-    let mut efer = insn::rdmsr(x86::msr::IA32_EFER);
-    efer |= 0x1;
-    insn::wrmsr(x86::msr::IA32_EFER, efer);
-
-    let syscall_base = (1_u16) << 3;
-    let sysret_base = ((4_u16) << 3) | 3;
-    let high = (u32::from(sysret_base) << 16) | u32::from(syscall_base);
-    // 初始化STAR寄存器
-    insn::wrmsr(x86::msr::IA32_STAR, u64::from(high) << 32);
-
-    // 初始化LSTAR,该寄存器存储syscall指令入口
-    insn::wrmsr(x86::msr::IA32_LSTAR, syscall_64 as usize as u64);
-    insn::wrmsr(x86::msr::IA32_FMASK, 0x47700);
+    // `user.rs` calls `syscall_handler`: nothing to set up.
+    Ok(())
 }

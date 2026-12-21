@@ -233,7 +233,7 @@ fn normalize_regions(
     regions
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 fn collect_pmem_regions_from_e820() -> Vec<(crate::mm::PhysAddr, usize)> {
     use crate::{init::boot_params, mm::PhysAddr};
 
@@ -427,7 +427,7 @@ fn collect_pmem_regions_from_nfit() -> Vec<(crate::mm::PhysAddr, usize)> {
     regions
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 fn collect_pmem_regions() -> Vec<(crate::mm::PhysAddr, usize)> {
     let regions = collect_pmem_regions_from_e820();
     if !regions.is_empty() {
@@ -437,7 +437,7 @@ fn collect_pmem_regions() -> Vec<(crate::mm::PhysAddr, usize)> {
     collect_pmem_regions_from_nfit()
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 #[unified_init(INITCALL_DEVICE)]
 fn pmem_init() -> Result<(), SystemError> {
     let regions = collect_pmem_regions();
@@ -458,7 +458,7 @@ fn pmem_init() -> Result<(), SystemError> {
     Ok(())
 }
 
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(all(target_arch = "x86_64", not(miri))))]
 #[unified_init(INITCALL_DEVICE)]
 fn pmem_init() -> Result<(), SystemError> {
     Ok(())

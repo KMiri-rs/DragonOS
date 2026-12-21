@@ -3,14 +3,18 @@ use crate::{
     mm::PhysAddr,
 };
 
-#[cfg(target_arch = "x86_64")]
-// Under KMiri, which interprets the kernel instead of running it on a CPU, the
-// arch layer is `kmiri/`: the same interface, with each instruction of
-// `x86_64/` modelled by KMiri's primitives (`kmiri/mod.rs`).
-#[cfg_attr(miri, path = "kmiri/mod.rs")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub mod x86_64;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub use self::x86_64::*; // 公开x86_64架构下的函数，使外界接口统一
+
+// The machine KMiri gives the kernel it interprets (`kmiri/mod.rs`), an
+// architecture of its own. The kernel is compiled for x86_64 all the same, and
+// where it names that architecture's module it finds `x86_64_names`.
+#[cfg(miri)]
+pub mod kmiri;
+#[cfg(miri)]
+pub use self::kmiri::{x86_64_names as x86_64, *};
 
 #[cfg(target_arch = "riscv64")]
 pub mod riscv64;

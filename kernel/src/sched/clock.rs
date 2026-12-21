@@ -105,6 +105,7 @@ const fn corrected_clock_value(raw: u64, tick_raw: u64, tick_clock: u64, old: u6
 #[cfg(target_arch = "x86_64")]
 #[inline]
 fn raw_sched_clock() -> (u64, u8) {
+    #[cfg(not(miri))]
     if let Some(now) = crate::driver::clocksource::kvm_clock::sched_clock_read() {
         return (now, SOURCE_PVCLOCK);
     }

@@ -2976,7 +2976,7 @@ impl<Arch: MemoryManagementArch> EntryFlags<Arch> {
             )
         };
 
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
             if crate::arch::mm::X86_64MMArch::is_xd_reserved() {
                 r = r.set_execute(true);
@@ -3165,7 +3165,7 @@ impl<Arch: MemoryManagementArch> EntryFlags<Arch> {
     #[must_use]
     #[inline(always)]
     pub fn set_execute(self, mut value: bool) -> Self {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
             // 如果xd位被保留，那么将可执行性设置为true
             if crate::arch::mm::X86_64MMArch::is_xd_reserved() {

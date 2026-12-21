@@ -36,7 +36,7 @@ fn supported_levels() -> Vec<usize> {
         alloc::vec![1, 0]
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "pvm")))]
+    #[cfg(all(target_arch = "x86_64", not(miri), not(feature = "pvm")))]
     {
         use raw_cpuid::CpuId;
 
@@ -54,7 +54,7 @@ fn supported_levels() -> Vec<usize> {
         levels
     }
 
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(any(not(target_arch = "x86_64"), miri))]
     {
         alloc::vec![0]
     }

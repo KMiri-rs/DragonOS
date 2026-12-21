@@ -791,7 +791,7 @@ pub trait MemoryManagementArch: Clone + Copy + Debug {
             )
             .bits()];
 
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
             // 如果xd位被保留，那么将可执行性设置为true
             if crate::arch::mm::X86_64MMArch::is_xd_reserved() {

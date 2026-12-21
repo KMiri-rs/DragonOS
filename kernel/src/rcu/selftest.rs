@@ -1080,7 +1080,7 @@ fn run_pr1_on_cpu() -> Result<(), &'static str> {
         return Err("RCU slow callback threshold is below the batch time budget");
     }
     crate::sched::clock::run_sched_clock_selftests()?;
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         let cycles = usize::MAX / 1_000_000 + 1;
         let khz = 3_000_000;

@@ -717,6 +717,8 @@ impl Device for VirtIOConsoleDevice {
 
 impl VirtIODevice for VirtIOConsoleDevice {
     fn handle_irq(&self, _irq: IrqNumber) -> Result<IrqReturn, SystemError> {
+        // A virtio-mmio device holds its interrupt line until the driver acknowledges it.
+        self.inner().device_inner.transport.ack_interrupt();
         let _ = self.pump_input(VIRTIO_CONSOLE_RX_IRQ_LIMIT);
         if let Ok((_, tty)) = self.flush_output_budget(VIRTIO_CONSOLE_IRQ_TX_FLUSH_BUDGET) {
             Self::wake_output_tty(tty);
