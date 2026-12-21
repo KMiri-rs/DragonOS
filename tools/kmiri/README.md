@@ -157,17 +157,20 @@ the steps below, then the power-off and exit code 0.
 that a CPU entering or leaving user mode leaves the other CPU's user mode as
 it is: natively user mode is the privilege level of one CPU, and the port
 keeps one mark of user mode per CPU. It is `kmiri-smp.toml` with another user
-program, `user-smp.steps.toml`: `/init` forks two children, one that computes
-on CPU 0 beside it and one that moves to CPU 1, and checks that both exit
-with status 0. KMiri switches CPUs only at program points (`switch_rate =
-0`, `[[smp.switch]]`): where a child is about to turn interrupts on in
-`user_mode`, so that the children on the two CPUs enter user mode in turn;
+program, `user-smp.steps.toml`: `/init` forks one child that moves to CPU 1,
+waits until it is there, forks another that stays on CPU 0, and checks that
+both exit with status 0; the children make system calls, so that they enter and
+leave user mode again and again. KMiri switches CPUs only at program points
+(`switch_rate = 0`, `[[smp.switch]]`): where a child is about to turn interrupts
+on in `user_mode`, so that the children on the two CPUs enter user mode in turn;
 and a reschedule IPI arrives while a child is in user mode
 (`[[irq.inject]]` in `user_program_runs`). With one mark for both CPUs the
 IPI would find the other CPU's mark, or none, and enter as from the kernel;
 the child would then panic at its next entry into the kernel ("invalid RCU
 context transition") and `/init` would find a status other than 0.
-Expected: the power-off and exit code 0.
+Expected: KMiri reports the switches (`KMiri SMP: ... action=switch-point ...
+moved=true`), most of them right before one of the 24 IPIs (`KMiri IRQ: ...
+action=injected`), then the power-off and exit code 0.
 
 Natively (`make all ARCH=x86_64 KERNEL_FEATURES=initram` in `kernel/` with
 `INITRAM_PATH` set to the same initramfs, then QEMU `-machine q35,accel=tcg

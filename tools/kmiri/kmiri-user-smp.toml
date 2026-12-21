@@ -423,8 +423,8 @@ name = ".tracepoint"
 start = "_tracepoint"
 end = "_etracepoint"
 
-# The user program /init: three processes that compute on two CPUs
-# (user-smp.steps.toml).
+# The user program /init: it forks two children, which enter and leave user
+# mode at the same time on two CPUs (user-smp.steps.toml).
 [user]
 program = "user-smp.steps.toml"
 
@@ -439,11 +439,15 @@ seed = 0
 
 # Where a child is about to turn interrupts on in `user_mode`
 # (kernel/src/arch/kmiri/user.rs), after it marked its CPU as in user mode, the
-# other CPU runs until it gets there too (or to a child's `sti` in the kernel):
-# the two CPUs enter user mode in turn. /init is not a child, so the other CPU
-# never runs while /init is in user mode, and /init stays alive to check how
-# its children exited.
+# other CPU runs until it gets there too: the two CPUs enter user mode in turn,
+# and each takes its IPI (above) right after the other marked itself. Block 2 of
+# `user_mode` is the one that calls `sti`; a change of `user_mode` may give it
+# another number. The point is not `insn::sti`, which the children also reach
+# inside their system calls: the CPUs would then take turns there, and one would
+# not enter user mode while the other is in it. /init is not a child, so the
+# other CPU never runs while /init is in user mode, and /init stays alive to
+# check how its children exited.
 [[smp.switch]]
-function = "insn::sti"
+function = "user::user_mode"
 within = "process::user_start"
-block = 0
+block = 2

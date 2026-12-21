@@ -8,8 +8,10 @@
 //! (`kern_miri_user_step`), then enters the kernel as the CPU and those entry
 //! paths of `asm/entry.S` do, step by step.
 //!
-//! The user program takes no time: no interrupt arrives while it runs, so
-//! interrupts that come due then wait until the kernel enables them again.
+//! The user program takes time only in a `run` step of the script. The CPU is
+//! then halted in `kern_miri_user_step`, which returns when that time is over
+//! or an interrupt comes, and the interrupt arrives in `user_mode`; the program
+//! computes for what is left of the step when the kernel returns to it.
 //! It changes no registers but those its system calls pass.
 use core::sync::atomic::AtomicPtr;
 
@@ -110,7 +112,8 @@ fn this_cpu_user_mode() -> &'static AtomicPtr<TrapFrame> {
 /// User mode between two steps of the user program: `iretq`/`sysretq` gave it
 /// the user's RFLAGS, with interrupts on, so the interrupts that are pending
 /// arrive now, each from user mode (`irq_from_user`, which returns to user
-/// mode). The program itself takes no time.
+/// mode). No time passes here: a program that computes does so in
+/// `kern_miri_user_step`.
 unsafe fn user_mode(frame: *mut TrapFrame) {
     use core::sync::atomic::Ordering;
     this_cpu_user_mode().store(frame, Ordering::Release);

@@ -1,7 +1,10 @@
-# Three processes that compute on two CPUs (KMiri src/shims/kmiri_user.rs),
-# for kmiri-user-smp.toml. The parent and child "c" run on CPU 0, where
-# the timer interrupt preempts the one in user mode for the other; child "b"
-# runs on CPU 1. The parent checks that both children exited with status 0.
+# Three processes for kmiri-user-smp.toml (KMiri src/shims/kmiri_user.rs): two
+# children that enter and leave user mode at the same time on two CPUs, child
+# "b" on CPU 1 and child "c" on CPU 0. The parent forks "c" only when "b" has
+# moved to CPU 1 and says so through a pipe, so that neither is done before the
+# other starts. The children make system calls: in a `run` step the CPU would be
+# halted, and the switch points could not hand over to it. The parent checks
+# that both children exited with status 0.
 
 [[step]]   # mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
 nr = 9
@@ -16,41 +19,36 @@ size = 8
 write = "$buf+8"
 value = "0xffffffff"
 size = 4
+[[step]]   # pipe2(buf+16, 0)
+nr = 293
+args = ["$buf+16", "0"]
+expect = "0"
+[[step]]
+load = "$buf+16"
+size = 4
+name = "r"
+[[step]]
+load = "$buf+20"
+size = 4
+name = "w"
 [[step]]   # sched_setaffinity(0, 8, buf): the parent runs on CPU 0, as its children do first
 nr = 203
 args = ["0", "8", "$buf"]
 expect = "0"
-[[step]]   # fork(): child "c"
-nr = 57
-child = "c"
-name = "c"
-expect = "> 0"
 [[step]]   # fork(): child "b"
 nr = 57
 child = "b"
 name = "b"
 expect = "> 0"
-# The parent computes for 20 ms, 10 times.
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
-[[step]]
-run = "20000000"
+[[step]]   # read(r, buf+24, 1): "b" is on CPU 1
+nr = 0
+args = ["$r", "$buf+24", "1"]
+expect = "1"
+[[step]]   # fork(): child "c"
+nr = 57
+child = "c"
+name = "c"
+expect = "> 0"
 [[step]]   # wait4(c, buf+8, 0, NULL)
 nr = 61
 args = ["$c", "$buf+8", "0", "0"]
@@ -75,26 +73,36 @@ args = ["0xfee1dead", "672274793", "0x4321fedc", "0"]
 
 [[child]]
 name = "c"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
 [[child.step]]   # exit_group(0)
 nr = 231
 args = ["0"]
@@ -109,26 +117,40 @@ size = 8
 nr = 203
 args = ["0", "8", "$buf"]
 expect = "0"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
-[[child.step]]
-run = "20000000"
+[[child.step]]   # write(w, buf, 1): the parent goes on
+nr = 1
+args = ["$w", "$buf", "1"]
+expect = "1"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
+[[child.step]]   # getpid(): into the kernel and back to user mode
+nr = 39
+expect = "> 0"
 [[child.step]]   # exit_group(0)
 nr = 231
 args = ["0"]
