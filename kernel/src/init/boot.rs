@@ -125,10 +125,10 @@ impl BootParams {
     /// 获取FDT的虚拟地址
     #[allow(dead_code)]
     pub fn fdt(&self) -> Option<VirtAddr> {
-        #[cfg(target_arch = "riscv64")]
+        #[cfg(any(target_arch = "riscv64", miri))]
         return Some(self.arch.arch_fdt());
 
-        #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+        #[cfg(all(any(target_arch = "x86_64", target_arch = "loongarch64"), not(miri)))]
         return None;
     }
 
@@ -406,9 +406,9 @@ impl Attribute for AttrVersion {
     }
 
     fn show(&self, _kobj: Arc<dyn KObject>, buf: &mut [u8]) -> Result<usize, SystemError> {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         let version = boot_params().read().arch.hdr.version;
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(not(all(target_arch = "x86_64", not(miri))))]
         let version = 0;
         let version = format!("{:#x}\n", version);
         let len = min(version.len(), buf.len());

@@ -118,7 +118,7 @@ impl Write for BoundedLogRecord {
 // ---------------------------------------------------------------------------
 
 /// 直接向 COM1 写一个字节（不含任何锁与堆分配）。
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 #[inline]
 unsafe fn emergency_com1_putc(byte: u8) {
     const COM1: u16 = 0x3f8;
@@ -133,7 +133,7 @@ unsafe fn emergency_com1_putc(byte: u8) {
 }
 
 /// 读取 COM1 的 LSR（线状态寄存器）。
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 #[inline]
 unsafe fn emergency_com1_lsr() -> u8 {
     const LSR: u16 = 0x3f8 + 5;
@@ -153,7 +153,7 @@ unsafe fn emergency_com1_lsr() -> u8 {
 ///
 /// 每个字节最多自旋等待 THR 空位有限次；无串口时直接丢弃字节，
 /// 保证任何环境下都有限返回。
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub fn emergency_print_noalloc(s: &str) {
     const LSR_THRE: u8 = 0x20;
     for &byte in s.as_bytes() {
@@ -163,6 +163,12 @@ pub fn emergency_print_noalloc(s: &str) {
         }
         unsafe { emergency_com1_putc(byte) };
     }
+}
+
+/// Under KMiri the console is a call to it.
+#[cfg(miri)]
+pub fn emergency_print_noalloc(s: &str) {
+    crate::arch::kmiri::console_write(s.as_bytes());
 }
 
 /// 零分配地输出一个 u64 的十六进制表示（`0x` 前缀，小写）。

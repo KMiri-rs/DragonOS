@@ -474,11 +474,11 @@ impl Plan {
 
 impl VmAllocation {
     pub(super) fn is_supported() -> bool {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
             !crate::arch::mm::X86_64MMArch::is_xd_reserved()
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(not(all(target_arch = "x86_64", not(miri))))]
         {
             true
         }

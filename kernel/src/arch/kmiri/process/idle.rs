@@ -3,7 +3,7 @@ use core::hint::spin_loop;
 use log::error;
 
 use crate::{
-    arch::CurrentIrqArch,
+    arch::{primitives, CurrentIrqArch},
     exception::InterruptArch,
     process::{ProcessFlags, ProcessManager},
     sched::{SchedMode, __schedule},
@@ -19,24 +19,18 @@ impl ProcessManager {
                 __schedule(SchedMode::SM_NONE);
             }
             if CurrentIrqArch::is_irq_enabled() {
-                // Keep the final reschedule check and STI;HLT in one IRQ-off
-                // region. A remote wakeup then either sets the flag before the
-                // check or leaves an IPI pending to wake the halted CPU.
+                // Keep the final reschedule check and the halt, which enables
+                // interrupts in the same step, in one IRQ-off region. A remote
+                // wakeup then either sets the flag before the check or leaves
+                // an IPI pending to wake the halted CPU.
                 let irq_guard = unsafe { CurrentIrqArch::save_and_disable_irq() };
                 deadline::enter_idle();
                 let rcu_idle = crate::rcu::idle_enter();
                 // idle_enter() can itself wake a local RCU worker without an
                 // IPI, so check after entering EQS as well as before it.
                 if !pcb.flags().contains(ProcessFlags::NEED_SCHEDULE) {
-                    #[cfg(feature = "pvm")]
-                    unsafe {
-                        crate::arch::x86_64::pvm::idle_halt();
-                    }
-                    #[cfg(not(feature = "pvm"))]
-                    {
-                        crate::arch::x86_64::insn::enable_and_hlt();
-                        unsafe { CurrentIrqArch::interrupt_disable() };
-                    }
+                    primitives::enable_irq_and_wait();
+                    unsafe { CurrentIrqArch::interrupt_disable() };
                 }
                 crate::rcu::idle_exit(rcu_idle);
                 deadline::exit_idle(IdleWake::Other);

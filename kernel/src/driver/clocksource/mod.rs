@@ -2,7 +2,7 @@
 pub mod timer_riscv;
 
 pub mod acpi_pm;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub mod kvm_clock;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub mod tsc;

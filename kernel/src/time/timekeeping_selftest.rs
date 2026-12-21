@@ -305,6 +305,7 @@ pub(crate) fn run_timekeeping_selftests() -> (usize, usize, String) {
 
     #[cfg(target_arch = "x86_64")]
     {
+        #[cfg(not(miri))]
         report.case(
             "tsc_deadline_conversion",
             crate::arch::driver::apic::apic_timer::tsc_deadline_conversion_selftest(),

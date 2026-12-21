@@ -240,14 +240,14 @@ impl AcpiHandler for AcpiHandlerImpl {
 
 #[inline(never)]
 pub fn acpi_init() -> Result<(), SystemError> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         acpi_manager().init()?;
         reboot::register_acpi_poweroff_handler();
         Ok(())
     }
 
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     {
         log::warn!("acpi_init(): unsupported arch");
         return Ok(());

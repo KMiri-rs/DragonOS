@@ -14,7 +14,7 @@ use crate::{
     time::{clocksource::run_clocksource_selftests, timekeeping::run_timekeeping_selftests},
 };
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 use crate::driver::clocksource::kvm_clock::run_kvm_clock_allocator_selftests;
 
 #[derive(Debug)]
@@ -96,9 +96,9 @@ fn run_selftests() -> String {
     let (clocksource_passed, clocksource_failed, clocksource_body) = run_clocksource_selftests();
     let (rwlock_passed, rwlock_failed, rwlock_body) = run_rwlock_selftests();
     let (virtual_passed, virtual_failed, virtual_body) = run_virtual_time_selftests();
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     let (kvm_passed, kvm_failed, kvm_body) = run_kvm_clock_allocator_selftests();
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     let (kvm_passed, kvm_failed, kvm_body) = (0, 0, String::new());
     #[cfg(feature = "mm_selftest")]
     let (timer_passed, timer_failed, timer_body) = {

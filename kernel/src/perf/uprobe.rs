@@ -198,7 +198,14 @@ impl CallBackFunc for UprobePerfCallBack {
             None => return,
         };
         let mut pt_regs = KProbeContext::from(trap_frame);
-        pt_regs.rip = probe_addr as u64;
+        #[cfg(not(miri))]
+        {
+            pt_regs.rip = probe_addr as u64;
+        }
+        #[cfg(miri)]
+        {
+            pt_regs.pc = probe_addr;
+        }
         let probe_context = unsafe {
             core::slice::from_raw_parts_mut(
                 &mut pt_regs as *mut KProbeContext as *mut u8,

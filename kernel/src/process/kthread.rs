@@ -719,7 +719,7 @@ pub(crate) fn run_debug_selftests() -> Result<String, SystemError> {
         }
         None => report.push_str("deadline_remote_owner=skip_unavailable\n"),
     }
-    #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
+    #[cfg(all(feature = "mm_selftest", target_arch = "x86_64", not(miri)))]
     {
         use crate::arch::driver::apic::{
             apic_timer::LocalApicTimerMode, CurrentApic, LVTRegister, LocalAPIC,
@@ -737,7 +737,7 @@ pub(crate) fn run_debug_selftests() -> Result<String, SystemError> {
         };
         report.push_str(&alloc::format!("deadline_apic_mode={name}\n"));
     }
-    #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
+    #[cfg(all(feature = "mm_selftest", target_arch = "x86_64", not(miri)))]
     match crate::arch::driver::apic::apic_timer::stop_clear_selftest() {
         Some(ok) => {
             append_kthread_selftest_case(&mut report, "deadline_stop_clear", ok, &mut failures)

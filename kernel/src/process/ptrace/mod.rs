@@ -735,7 +735,7 @@ impl ProcessControlBlock {
     }
 
     /// Clear RFLAGS.TF that the debugger set for single-step
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     fn disable_single_step(&self) {
         // Hold the lock throughout: clearing the flag, re-verification, and writing the frame are done in the same critical section
         let mut ps = self.ptrace.state.lock_irqsave();
@@ -756,7 +756,7 @@ impl ProcessControlBlock {
     /// Set RFLAGS.TF after re-verifying under the ptrace_state lock that the tracee is still in a
     /// ptrace-stop, and record forced_trap_flag. A fatal signal may wake the tracee after the request
     /// is validated; once the stop frame is stale, refuse to write.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     fn arm_trap_flag_single_step(&self) -> Result<(), SystemError> {
         let mut ps = self.ptrace.state.lock_irqsave();
         if !Self::trap_frame_stable_locked(self, &ps) {
@@ -773,7 +773,7 @@ impl ProcessControlBlock {
     /// Linux x86 get_signal() handoff: stop hardware single-step before
     /// constructing a signal frame. The caller reports an immediate ptrace
     /// SIGTRAP only after frame construction succeeds.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     pub(crate) fn prepare_single_step_signal_delivery(&self, frame: &mut TrapFrame) -> bool {
         if !self.flags().contains(ProcessFlags::TRACE_SINGLESTEP) {
             return false;
@@ -788,7 +788,7 @@ impl ProcessControlBlock {
     }
 
     /// Non-x86_64 architectures have no hardware single-step mechanism, so clearing single-step is a no-op.
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     #[inline]
     fn disable_single_step(&self) {}
 
@@ -812,7 +812,7 @@ impl ProcessControlBlock {
             PtraceRequest::Singlestep => {
                 // Re-verify under the lock that the tracee is still in a ptrace-stop before setting
                 // RFLAGS.TF: a fatal signal may have already woken it, invalidating the stop frame.
-                #[cfg(target_arch = "x86_64")]
+                #[cfg(all(target_arch = "x86_64", not(miri)))]
                 self.arm_trap_flag_single_step()?;
                 self.flags().insert(ProcessFlags::TRACE_SINGLESTEP);
                 self.flags()
@@ -829,7 +829,7 @@ impl ProcessControlBlock {
                 if request == PtraceRequest::SysemuSinglestep {
                     self.flags().insert(ProcessFlags::TRACE_SINGLESTEP);
                     // SYSEMU_SINGLESTEP also needs hardware single-step armed (written after re-verification under the lock)
-                    #[cfg(target_arch = "x86_64")]
+                    #[cfg(all(target_arch = "x86_64", not(miri)))]
                     self.arm_trap_flag_single_step()?;
                 } else {
                     self.flags().remove(ProcessFlags::TRACE_SINGLESTEP);

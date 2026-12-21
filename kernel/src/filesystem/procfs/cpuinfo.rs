@@ -72,7 +72,7 @@ impl FileOps for CpuInfoFileOps {
 fn generate_cpu_info(cpu_id: crate::smp::cpu::ProcessorId) -> String {
     let mut info = String::new();
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         use raw_cpuid::CpuId;
 

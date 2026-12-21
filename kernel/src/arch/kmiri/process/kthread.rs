@@ -3,10 +3,7 @@ use system_error::SystemError;
 
 use crate::libs::cpumask::CpuMask;
 use crate::{
-    arch::{
-        interrupt::TrapFrame,
-        process::table::{KERNEL_CS, KERNEL_DS},
-    },
+    arch::{interrupt::TrapFrame, primitives},
     process::{
         fork::{CloneFlags, KernelCloneArgs},
         kthread::{kernel_thread_bootstrap_stage2, KernelThreadCreateInfo, KernelThreadMechanism},
@@ -28,17 +25,9 @@ impl KernelThreadMechanism {
         let create_info: *const KernelThreadCreateInfo =
             KernelThreadCreateInfo::generate_unsafe_arc_ptr(info.clone());
 
+        // The frame carries the pointer to the new thread.
         let mut frame = TrapFrame::new();
-        frame.rbx = create_info as usize as u64;
-        frame.ds = KERNEL_DS.bits() as u64;
-        frame.es = KERNEL_DS.bits() as u64;
-        frame.cs = KERNEL_CS.bits() as u64;
-        frame.ss = KERNEL_DS.bits() as u64;
-
-        // 使能中断
-        frame.rflags |= 1 << 9;
-
-        frame.rip = kernel_thread_bootstrap_stage1 as usize as u64;
+        frame.regs.args[0] = create_info as usize;
 
         // fork失败的话，子线程不会执行。否则将导致内存安全问题。
         // Kernel threads must not be traced by ptrace, nor report
@@ -66,25 +55,10 @@ impl KernelThreadMechanism {
     }
 }
 
-/// 内核线程引导函数的第一阶段
-///
-/// 当内核线程开始执行时，会先执行这个函数，这个函数会将伪造的trapframe中的数据弹出，然后跳转到第二阶段
-///
-/// 跳转之后，指向Box<KernelThreadClosure>的指针将传入到stage2的函数
-///
-/// Natively a naked function that pops the frame from the stack; here the
-/// frame is passed (`kthread_start` in `process/mod.rs`). `ds`, `es` and
-/// RFLAGS take the frame's values; KMiri does not model the general
-/// registers, and stage 2 gets the frame's `rbx`.
-/// It is never inlined, as the naked function: `copy_thread` stores its
-/// address and `switch_to_inner` recognises it, and KMiri gives a function
-/// that may be inlined a different address each time it is taken.
-#[inline(never)]
-pub(super) unsafe fn kernel_thread_bootstrap_stage1(frame: *const TrapFrame) -> ! {
-    use crate::arch::x86_64::insn::{self, Sreg};
-    let frame = frame.read();
-    insn::load_selector(Sreg::Ds, frame.ds as u16);
-    insn::load_selector(Sreg::Es, frame.es as u16);
-    insn::set_rflags(frame.rflags);
-    kernel_thread_bootstrap_stage2(frame.rbx as *const KernelThreadCreateInfo)
+/// The first code of a kernel thread, with the frame that `__inner_create`
+/// made: enables interrupts and calls stage 2 with the pointer in the frame.
+pub(super) unsafe fn bootstrap(frame: *const TrapFrame) -> ! {
+    let create_info = (*frame).regs.args[0] as *const KernelThreadCreateInfo;
+    primitives::irq_enable();
+    kernel_thread_bootstrap_stage2(create_info)
 }

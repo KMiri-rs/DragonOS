@@ -84,7 +84,7 @@ pub(crate) fn run_virtual_time_selftests() -> (usize, usize, String) {
             if ok { "ok" } else { "fail" }
         ));
     }
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         let ok = crate::arch::kvm_para::steal_time::run_selftests().is_ok();
         passed += usize::from(ok);

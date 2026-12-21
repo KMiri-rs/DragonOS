@@ -15,7 +15,7 @@ use system_error::SystemError;
 /// kernel thread.
 #[cold]
 pub(crate) fn fatal_text_invariant() -> ! {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         use crate::{
             arch::{interrupt::ipi::send_ipi, CurrentIrqArch},
@@ -29,7 +29,7 @@ pub(crate) fn fatal_text_invariant() -> ! {
         }
     }
 
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     panic!("executable-text invariant violated");
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn validate_control_context() -> Result<(), TextPatchError> {
 
 /// Enable runtime patching after SMP and architecture prerequisites are ready.
 pub(crate) fn init_live() -> Result<(), TextPatchError> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         return match crate::arch::text_patch::init() {
             Ok(()) => {
@@ -140,7 +140,7 @@ pub(crate) fn init_live() -> Result<(), TextPatchError> {
         };
     }
 
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(miri))))]
     {
         TEXT_PATCH_STATE.store(TextPatchState::Unavailable as u8, Ordering::Release);
         Err(TextPatchError::Unavailable)
@@ -227,10 +227,10 @@ impl TextPatchTransaction {
             return Ok(());
         }
 
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         return crate::arch::text_patch::commit(&self.patches);
 
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(not(all(target_arch = "x86_64", not(miri))))]
         Err(TextPatchError::Unavailable)
     }
 }
@@ -239,9 +239,9 @@ fn validate_text_range(patch: &PreparedTextPatch) -> Result<(), TextPatchError> 
     extern "C" {
         fn _text();
         fn _etext();
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         fn __text_no_patch_start();
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         fn __text_no_patch_end();
     }
 
@@ -253,7 +253,7 @@ fn validate_text_range(patch: &PreparedTextPatch) -> Result<(), TextPatchError> 
         return Err(TextPatchError::InvalidTarget);
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     {
         let protected_start = __text_no_patch_start as *const () as usize;
         let protected_end = __text_no_patch_end as *const () as usize;

@@ -102,7 +102,7 @@ impl ProcessManager {
     fn stack_ptr() -> VirtAddr {
         #[cfg(all(target_arch = "x86_64", not(miri)))]
         return VirtAddr::new(x86::current::registers::rsp() as usize);
-        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/insn.rs`).
+        // KMiri: the arch layer's `mov %rsp` (`arch/kmiri/x86_64_names.rs`).
         #[cfg(all(target_arch = "x86_64", miri))]
         return VirtAddr::new(crate::arch::x86_64::insn::rsp());
 

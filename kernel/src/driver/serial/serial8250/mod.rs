@@ -33,7 +33,7 @@ use crate::{
     libs::rwsem::{RwSemReadGuard, RwSemWriteGuard},
 };
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 use self::serial8250_pio::{
     retry_serial8250_pio_input, send_to_default_serial8250_pio_port,
     serial8250_pio_port_early_init, serial_8250_pio_register_tty_devices,
@@ -42,14 +42,14 @@ use self::serial8250_pio::{
 
 use super::{uart_manager, UartDriver, UartManager, UartPort, TTY_SERIAL_DEFAULT_TERMIOS};
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 mod serial8250_pio;
 
 #[cfg(target_arch = "loongarch64")]
 mod serial8250_la64;
 
 pub fn retry_serial8250_input() {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     retry_serial8250_pio_input();
 }
 
@@ -85,7 +85,7 @@ impl Serial8250Manager {
     /// 初始化串口设备（在内存管理初始化之前）
     pub fn early_init(&self) -> Result<(), SystemError> {
         // todo: riscv64: 串口设备初始化
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         serial8250_pio_port_early_init()?;
 
         #[cfg(target_arch = "loongarch64")]
@@ -140,12 +140,12 @@ impl Serial8250Manager {
         return Ok(());
     }
 
-    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
+    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64", miri))]
     fn serial_tty_init(&self) -> Result<(), SystemError> {
         Ok(())
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     fn serial_tty_init(&self) -> Result<(), SystemError> {
         let serial8250_tty_driver = TtyDriver::new(
             UartManager::NR_TTY_SERIAL_MAX,
@@ -176,7 +176,7 @@ impl Serial8250Manager {
         uart_driver: &Arc<Serial8250ISADriver>,
         devs: &Arc<Serial8250ISADevices>,
     ) {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(miri)))]
         self.bind_pio_ports(uart_driver, devs);
     }
 
@@ -571,13 +571,17 @@ impl KObject for Serial8250ISADriver {
 
 /// 临时函数，用于向默认的串口发送数据
 pub fn send_to_default_serial8250_port(s: &[u8]) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(miri)))]
     send_to_default_serial8250_pio_port(s);
 
     #[cfg(target_arch = "riscv64")]
     {
         crate::arch::driver::sbi::console_putstr(s);
     }
+
+    // Under KMiri the console is a call to it.
+    #[cfg(miri)]
+    crate::arch::kmiri::console_write(s);
 
     #[cfg(target_arch = "loongarch64")]
     {
@@ -586,7 +590,7 @@ pub fn send_to_default_serial8250_port(s: &[u8]) {
 }
 
 /// Bounded OOM diagnostics use the existing UART emergency transaction.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(miri)))]
 pub(crate) fn emergency_output(s: &[u8], deadline: crate::time::Instant) -> usize {
     serial8250_pio::emergency_output(s, deadline)
 }

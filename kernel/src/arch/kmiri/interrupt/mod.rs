@@ -1,16 +1,14 @@
+//! Interrupts, and the registers of a user program ([`TrapFrame`]).
+//!
+//! A CPU of the machine is interrupted by its timer, by another CPU, or by a
+//! numbered line of a device. All three come in at [`entry::irq_entry`].
 pub(super) mod entry;
-mod handle;
-#[cfg(feature = "pvm")]
-pub(super) use handle::{check_fatal_stop, dispatch_pvm_irq};
-#[path = "../../x86_64/interrupt/ipi.rs"]
 pub mod ipi;
-#[path = "../../x86_64/interrupt/msi.rs"]
-pub mod msi;
-pub mod trap;
+mod lines;
 
 use core::any::Any;
-#[cfg(not(feature = "pvm"))]
 use core::sync::atomic::{compiler_fence, Ordering};
+
 use kprobe::ProbeArgs;
 use log::error;
 use system_error::SystemError;
@@ -21,91 +19,34 @@ use crate::{
     process::ProcessManager,
 };
 
-use super::{
-    asm::irqflags::{local_irq_restore, local_irq_save},
-    driver::apic::{lapic_vector::arch_early_irq_init, CurrentApic, LocalAPIC},
-};
+use super::asm::irqflags::{local_irq_restore, local_irq_save};
+use super::primitives::{self, UserRegs};
 
-/// 中断独立栈（IST）。
-///
-/// Linux 用 IST 保证 `#DF`/NMI/MCE 等在任务栈不可用时仍有可用栈。
-/// DragonOS 的 `current_pcb()` 从“栈底 PCB 槽”取当前任务，因此 IST 栈上
-/// 不能调用任何依赖 `current_pcb()` 的设施——使用 IST 的处理函数必须走
-/// 零分配通道（`emergency_print_*`）并直接停机。
-pub mod ist {
-    use crate::mm::percpu::PerCpu;
+pub struct KmiriInterruptArch;
 
-    /// 每个 CPU 的双重错误栈大小（Linux 用 4 页，这里取 16 KiB）。
-    const DOUBLE_FAULT_STACK_SIZE: usize = 0x4000;
-
-    #[repr(C, align(16))]
-    struct IstStack([u8; DOUBLE_FAULT_STACK_SIZE]);
-
-    static mut DOUBLE_FAULT_STACKS: [IstStack; PerCpu::MAX_CPU_NUM as usize] =
-        [const { IstStack([0; DOUBLE_FAULT_STACK_SIZE]) }; PerCpu::MAX_CPU_NUM as usize];
-
-    /// 返回该 CPU 双重错误 IST 栈的栈顶（16 字节对齐）。
-    pub fn double_fault_stack_top(cpu: u32) -> Option<u64> {
-        let cpu = usize::try_from(cpu).ok()?;
-        if cpu >= PerCpu::MAX_CPU_NUM as usize {
-            return None;
-        }
-        let base = unsafe { core::ptr::addr_of!(DOUBLE_FAULT_STACKS[cpu]) } as usize;
-        Some(((base + DOUBLE_FAULT_STACK_SIZE) & !0xf) as u64)
-    }
-}
-
-/// @brief 关闭中断
-#[inline]
-pub fn cli() {
-    #[cfg(feature = "pvm")]
-    super::pvm::pvcs::save_and_disable_interrupts();
-    #[cfg(not(feature = "pvm"))]
-    super::insn::cli();
-}
-
-/// @brief 开启中断
-#[inline]
-pub fn sti() {
-    #[cfg(feature = "pvm")]
-    super::pvm::pvcs::enable_interrupts();
-    #[cfg(not(feature = "pvm"))]
-    super::insn::sti();
-}
-
-pub struct X86_64InterruptArch;
-
-impl InterruptArch for X86_64InterruptArch {
+impl InterruptArch for KmiriInterruptArch {
     #[inline(never)]
     unsafe fn arch_irq_init() -> Result<(), SystemError> {
         CurrentIrqArch::interrupt_disable();
 
         return Ok(());
     }
+
     unsafe fn interrupt_enable() {
-        sti();
+        primitives::irq_enable();
     }
 
     unsafe fn interrupt_disable() {
-        cli();
+        primitives::irq_disable();
     }
 
     fn is_irq_enabled() -> bool {
-        #[cfg(feature = "pvm")]
-        {
-            super::pvm::pvcs::interrupts_enabled()
-        }
-        #[cfg(not(feature = "pvm"))]
-        {
-            let rflags = super::insn::rflags();
-            return (rflags & (1 << 9)) != 0;
-        }
+        primitives::irq_is_enabled()
     }
 
     unsafe fn save_and_disable_irq() -> IrqFlagsGuard {
         compiler_fence(Ordering::SeqCst);
-        let rflags = local_irq_save();
-        let flags = IrqFlags::new(rflags);
+        let flags = IrqFlags::new(local_irq_save());
         let guard = IrqFlagsGuard::new(flags);
         compiler_fence(Ordering::SeqCst);
         return guard;
@@ -118,59 +59,39 @@ impl InterruptArch for X86_64InterruptArch {
     }
 
     fn probe_total_irq_num() -> u32 {
-        // todo: 从APIC获取
-        // 参考 https://code.dragonos.org.cn/xref/linux-6.1.9/arch/x86/kernel/apic/vector.c?r=&mo=19514&fi=704#704
-        256
+        lines::LINES
     }
 
     fn ack_bad_irq(irq: IrqNumber) {
-        error!("Unexpected IRQ trap at vector {}", irq.data());
-        CurrentApic.send_eoi();
+        error!("Unexpected interrupt on line {}", irq.data());
+        primitives::irq_line_ack(irq.data());
     }
 
     fn arch_early_irq_init() -> Result<(), SystemError> {
-        arch_early_irq_init()
+        lines::init()
     }
 
     fn arch_ap_early_irq_init() -> Result<(), SystemError> {
-        if !CurrentApic.init_current_cpu() {
-            return Err(SystemError::ENODEV);
-        }
-
         Ok(())
     }
 }
 
-/// 中断栈帧结构体
+/// `orig_nr` of a frame that is not of a system call.
+const NO_SYSCALL: usize = usize::MAX;
+
+/// The registers of a user context, as the kernel keeps them while it runs: at
+/// the top of the task's kernel stack. For an interrupt of kernel code there
+/// is an empty one, as the kernel's own registers are KMiri's.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct TrapFrame {
-    pub r15: ::core::ffi::c_ulong,
-    pub r14: ::core::ffi::c_ulong,
-    pub r13: ::core::ffi::c_ulong,
-    pub r12: ::core::ffi::c_ulong,
-    pub r11: ::core::ffi::c_ulong,
-    pub r10: ::core::ffi::c_ulong,
-    pub r9: ::core::ffi::c_ulong,
-    pub r8: ::core::ffi::c_ulong,
-    pub rbx: ::core::ffi::c_ulong,
-    pub rcx: ::core::ffi::c_ulong,
-    pub rdx: ::core::ffi::c_ulong,
-    pub rsi: ::core::ffi::c_ulong,
-    pub rdi: ::core::ffi::c_ulong,
-    pub rbp: ::core::ffi::c_ulong,
-    pub ds: ::core::ffi::c_ulong,
-    pub es: ::core::ffi::c_ulong,
-    pub rax: ::core::ffi::c_ulong,
-    pub func: ::core::ffi::c_ulong,
-    /// - 该字段在异常发生时，保存的是错误码
-    /// - 在系统调用时，由系统调用入口函数将其设置为系统调用号
-    pub errcode: ::core::ffi::c_ulong,
-    pub rip: ::core::ffi::c_ulong,
-    pub cs: ::core::ffi::c_ulong,
-    pub rflags: ::core::ffi::c_ulong,
-    pub rsp: ::core::ffi::c_ulong,
-    pub ss: ::core::ffi::c_ulong,
+    pub(super) regs: UserRegs,
+    /// The number of the system call the kernel was entered with, which stays
+    /// when the system call sets its result.
+    orig_nr: usize,
+    /// Whether these are the registers of a user program that the kernel
+    /// interrupted or serves.
+    from_user: bool,
 }
 
 impl Default for TrapFrame {
@@ -182,69 +103,90 @@ impl Default for TrapFrame {
 impl TrapFrame {
     pub fn new() -> Self {
         Self {
-            r15: 0,
-            r14: 0,
-            r13: 0,
-            r12: 0,
-            r11: 0,
-            r10: 0,
-            r9: 0,
-            r8: 0,
-            rbx: 0,
-            rcx: 0,
-            rdx: 0,
-            rsi: 0,
-            rdi: 0,
-            rbp: 0,
-            ds: 0,
-            es: 0,
-            rax: 0,
-            func: 0,
-            errcode: 0,
-            rip: 0,
-            cs: 0,
-            rflags: 0,
-            rsp: 0,
-            ss: 0,
+            regs: UserRegs::default(),
+            orig_nr: 0,
+            from_user: false,
         }
+    }
+
+    /// The frame for an interrupt of kernel code.
+    fn of_kernel() -> Self {
+        Self {
+            orig_nr: NO_SYSCALL,
+            ..Self::new()
+        }
+    }
+
+    /// The kernel is entered from this user context: for the system call
+    /// `nr`, or for something else.
+    pub(super) fn leave_user(&mut self, nr: Option<usize>) {
+        self.from_user = true;
+        self.orig_nr = nr.unwrap_or(NO_SYSCALL);
+    }
+
+    /// The registers with which a new program starts.
+    pub(super) fn start_program(&mut self, entry: usize, sp: usize) {
+        self.regs = UserRegs {
+            pc: entry,
+            sp,
+            ..UserRegs::default()
+        };
+        self.from_user = true;
     }
 
     /// 设置中断栈帧返回值
     pub fn set_return_value(&mut self, value: usize) {
-        self.rax = value as u64;
+        self.regs.ret[0] = value;
     }
 
-    /// Reads the syscall return-value register (rax on x86_64).
+    /// Reads the return value of the system call.
     #[inline]
     pub fn get_syscall_return(&self) -> usize {
-        self.rax as usize
+        self.regs.ret[0]
     }
 
     /// 判断当前中断是否来自用户模式
     pub fn is_from_user(&self) -> bool {
-        return (self.cs & 0x3) != 0;
+        self.from_user
     }
+
     /// 设置当前的程序计数器
     pub fn set_pc(&mut self, pc: usize) {
-        self.rip = pc as u64;
+        self.regs.pc = pc;
     }
 
-    /// 获取当前的程序计数器（指令指针）
+    /// 获取当前的程序计数器
     #[inline]
-    pub fn rip(&self) -> usize {
-        self.rip as usize
-    }
-
-    /// 设置指令指针
-    #[inline]
-    pub fn set_rip(&mut self, rip: usize) {
-        self.rip = rip as u64;
+    pub fn pc(&self) -> usize {
+        self.regs.pc
     }
 
     /// 返回当前 TrapFrame 对应的用户态栈指针。
     #[inline(always)]
     pub fn stack_pointer(&self) -> usize {
-        self.rsp as usize
+        self.regs.sp
+    }
+
+    pub fn set_stack_pointer(&mut self, sp: usize) {
+        self.regs.sp = sp;
+    }
+
+    /// The address of the thread's local storage.
+    pub fn tls(&self) -> usize {
+        self.regs.tls
+    }
+
+    pub fn set_tls(&mut self, tls: usize) {
+        self.regs.tls = tls;
+    }
+
+    /// The arguments of the system call.
+    pub fn syscall_args(&self) -> [usize; 6] {
+        self.regs.args
+    }
+
+    pub fn set_syscall_args(&mut self, args: [usize; 6]) {
+        self.regs.args = args;
     }
 
     /// 获取系统调用号
@@ -253,10 +195,14 @@ impl TrapFrame {
     /// 该函数只能在系统调用上下文中调用，
     /// 在其他上下文中，该函数返回值未定义
     pub unsafe fn syscall_nr(&self) -> Option<usize> {
-        if self.errcode == u64::MAX {
+        if self.orig_nr == NO_SYSCALL {
             return None;
         }
-        Some(self.errcode as usize)
+        Some(self.orig_nr)
+    }
+
+    pub fn set_syscall_nr(&mut self, nr: usize) {
+        self.orig_nr = nr;
     }
 
     /// 获取系统调用错误码
@@ -268,44 +214,42 @@ impl TrapFrame {
     /// # Returns
     /// 返回一个 `Option<SystemError>`，表示系统调用的错误码。
     pub unsafe fn syscall_error(&self) -> Option<SystemError> {
-        let val = self.rax as i32;
+        let val = self.regs.ret[0] as i32;
         SystemError::from_posix_errno(val)
     }
 
-    /// On x86_64, rax is both the syscall-number input and the return value
+    /// The number of the system call as an `int`, which a tracer may have
+    /// changed.
     #[inline]
     pub fn get_orig_syscall_nr(&self) -> i64 {
-        // Linux's syscall_get_nr() returns int: only the low 32 bits of
-        // orig_rax are meaningful, and comparisons use their sign extension.
-        (self.errcode as u32 as i32) as i64
+        (self.orig_nr as u32 as i32) as i64
     }
 }
 
+// A probe reports the address after its breakpoint.
 impl ProbeArgs for TrapFrame {
     fn as_any(&self) -> &dyn Any {
         self
     }
     fn break_address(&self) -> usize {
-        (self.rip - 1) as usize
+        self.regs.pc - 1
     }
 
     fn debug_address(&self) -> usize {
-        self.rip as usize
+        self.regs.pc
     }
 }
 
-// uprobe's ProbeArgs has the same signature as kprobe's (a separate trait, low coupling); TrapFrame implements both,
-// so user-mode #BP/#DB dispatch can pass the same trapframe to uprobe's pre/post/event callback.
 impl uprobe::ProbeArgs for TrapFrame {
     fn as_any(&self) -> &dyn Any {
         self
     }
     fn break_address(&self) -> usize {
-        (self.rip - 1) as usize
+        self.regs.pc - 1
     }
 
     fn debug_address(&self) -> usize {
-        self.rip as usize
+        self.regs.pc
     }
 }
 
@@ -315,14 +259,14 @@ impl crate::process::rseq::RseqTrapFrame for TrapFrame {
         ProcessManager::current_pcb()
             .uprobe
             .active_probe_vaddr()
-            .unwrap_or(self.rip as usize)
+            .unwrap_or(self.regs.pc)
     }
 
     #[inline]
     fn redirect_rseq_ip(&mut self, ip: usize) {
-        // rseq owns the final redirect. Consume an active XOL first so its
-        // later #DB completion cannot restore return_addr over abort_ip.
+        // rseq owns the final redirect. Consume an active probe step first so
+        // its later completion cannot restore its return address over `ip`.
         crate::exception::uprobe::abort_current_xol(self);
-        self.rip = ip as u64;
+        self.regs.pc = ip;
     }
 }

@@ -1,79 +1,26 @@
 # DragonOS under KMiri: the machine, and the user program as a script (README.md).
 page_table = true
-# The kernel command line (QEMU -append). Natively the nographic console is
-# /dev/hvc0 (virtio-console); KMiri has no virtio-console, and DragonOS also
-# runs with console=ttyS0 (tools/run-cloud-hypervisor.sh).
-cmdline = "console=ttyS0"
+# The kernel command line (QEMU -append), as tools/run-qemu.sh makes it for a
+# nographic run: the console is /dev/hvc0, the virtio console below.
+cmdline = "console=/dev/hvc0"
 kernel_code_in_linear_map = true
 total_mem_size = 0x800_0000
 
-# Code that entry.S / apu_boot.S define: KMiri does not run it; the kernel
-# only stores these addresses (IDT gates, LSTAR, a new task's return point).
-[layout]
-ret_from_intr = 0x7ffff000000
-syscall_64 = 0x7ffff000100
-syscall_int = 0x7ffff000200
-trap_SIMD_exception = 0x7ffff000300
-trap_alignment_check = 0x7ffff000400
-trap_bounds = 0x7ffff000500
-trap_coprocessor_segment_overrun = 0x7ffff000600
-trap_debug = 0x7ffff000700
-trap_dev_not_avaliable = 0x7ffff000800
-trap_divide_error = 0x7ffff000900
-trap_double_fault = 0x7ffff000a00
-trap_general_protection = 0x7ffff000b00
-trap_int3 = 0x7ffff000c00
-trap_invalid_TSS = 0x7ffff000d00
-trap_machine_check = 0x7ffff000e00
-trap_nmi = 0x7ffff000f00
-trap_overflow = 0x7ffff001000
-trap_page_fault = 0x7ffff001100
-trap_segment_not_exists = 0x7ffff001200
-trap_stack_segment_fault = 0x7ffff001300
-trap_undefined_opcode = 0x7ffff001400
-trap_virtualization_exception = 0x7ffff001500
-trap_x87_FPU_error = 0x7ffff001600
-_apu_boot_start = 0x7ffff001700
-_apu_boot_end = 0x7ffff001800
-
 [irq]
-enabled = true
-enabled_at_start = false
 tick_interval_basic_blocks = 0
 inject_at_basic_blocks = []
 random_injection_rate = 0.0
 random_seed = 0
 trace = false
 
-[ioapic]
-
-[lapic]
-
-# QEMU without KVM (DragonOS run-qemu.sh with tcg) keeps q35's HPET on.
-[hpet]
-
-# q35 has an i8042 with a PS/2 keyboard and mouse; DragonOS boots with
-# SeaBIOS (run-qemu.sh --bios=legacy), which sets the controller up.
-[i8042]
-
-# Every CPU caches the translations it uses; the port maps invlpg and the
-# writes of CR3 and CR4 to the flushes.
+# Every CPU caches the translations it uses.
 [tlb]
 
-# q35's ACPI tables and the power management registers of its ICH9 LPC
-# bridge, whose PM timer the kernel takes as its clocksource natively.
-[acpi]
-hardware_reduced = false
-
-# q35 has an MC146818 real-time clock with CMOS memory in its ICH9 LPC
-# bridge, from which the kernel takes its wall clock at boot natively.
-[rtc]
-
-# The exception table (link.lds: `__start___ex_table`/`__stop___ex_table`).
-[[link_section]]
-name = "__ex_table"
-start = "__start___ex_table"
-end = "__stop___ex_table"
+# The console of the native machine (tools/run-qemu.sh: -device virtio-serial
+# -device virtconsole).
+[[virtio_console]]
+base_addr = 0x1000_1000
+irq = 1
 
 # The linkme distributed slices: KMiri plays the linker (link.lds keeps them).
 [[link_section]]
@@ -236,10 +183,6 @@ end = "__stop___static_keys"
 name = ".syscall_table"
 start = "_syscall_table"
 end = "_esyscall_table"
-
-# COM1, where DragonOS's early serial driver writes the kernel log.
-[[uart16550]]
-port_base = 0x3f8
 
 # Tracepoint metadata (`#[link_section = ".tracepoint"]`), between the
 # linker-script symbols `_tracepoint` and `_etracepoint` (declared as fns).
