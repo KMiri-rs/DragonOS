@@ -80,6 +80,15 @@ would export more symbols and change the native code), and `printf-compat`,
 `x86_64-unknown-none.json` here is the native target with the ABI name of the
 newer toolchain.
 
+Two builds of the same sources are the same kernel, so a run can be repeated
+with its seed after a new build. Natively they are not: the version string has
+the number and the time of the build, and the macros of `intertrait` and
+`unified-init` name what they register after a random UUID, by which the linker
+(under KMiri, KMiri) orders it. `package.sh` fixes the time (1970-01-01) and
+numbers the names, the build number is always 1, and `run.sh` packs the
+initramfs and the disk image with fixed times. The order in which these items
+are registered is one of those the native builds have.
+
 ## Steps
 
 ```sh

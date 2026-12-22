@@ -18,13 +18,16 @@ if grep -q '^\[\[virtio_blk\]\]' "$TOML"; then
     DISK=$HERE/out/disk.img
     rm -f "$DISK"
     truncate -s 40M "$DISK"
-    echo 'start=2048, type=c, bootable' | sfdisk -q "$DISK"
-    mformat -i "$DISK@@1M" -F -v DRAGONOS ::
+    printf 'label-id: 0x1\nstart=2048, type=c, bootable\n' | sfdisk -q "$DISK"
+    export SOURCE_DATE_EPOCH=315532800 # the first time FAT has, for mtools
+    mformat -i "$DISK@@1M" -F -v DRAGONOS -N 1 ::
     mmd -i "$DISK@@1M" ::/bin ::/dev ::/proc ::/sys
     mcopy -i "$DISK@@1M" "$OUT/root/init" ::/bin/init
     FEATURES=
 else
-    (cd "$OUT/root" && find . | cpio -o -H newc > ../initram.cpio 2>/dev/null)
+    # The same archive in every build: fixed times, order and inode numbers.
+    (cd "$OUT/root" && find . -exec touch -d @0 {} + &&
+        find . | LC_ALL=C sort | cpio -o -H newc --reproducible > ../initram.cpio 2>/dev/null)
     xz --check=crc32 --lzma2=dict=512KiB -kf "$OUT/initram.cpio"
     export INITRAM_PATH=$OUT/initram.cpio.xz
     FEATURES="--features initram"
@@ -38,7 +41,6 @@ cd "$PKG"
 ln -sf /dev/null miri_debugger.log
 # The native target, with the ABI name of the newer toolchain KMiri is built on.
 TARGET=$HERE/x86_64-unknown-none.json
-export DRAGONOS_ACTUAL_BUILD=1
 export MIRI_SYSROOT=${MIRI_SYSROOT:-$OUT/miri-sysroot} CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$OUT/target}
 # Alias checking is off: see README.md.
 export MIRIFLAGS="-Zkmiri-toml=$TOML -Zmiri-permissive-provenance -Zmiri-disable-stacked-borrows $MIRIFLAGS"
