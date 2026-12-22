@@ -12,7 +12,7 @@ use super::super::{
     interrupt,
     primitives::{
         kern_miri_cmdline, kern_miri_context_create, kern_miri_context_switch,
-        kern_miri_memory_map_entry, kern_miri_memory_map_len, kern_miri_register_irq_entry,
+        kern_miri_memory_map_entry, kern_miri_register_irq_entry,
     },
     process,
 };
@@ -30,14 +30,14 @@ use crate::{
 
 /// The machine's memory map. `kind`: 1 usable memory, 2 reserved.
 fn memory_map() -> impl Iterator<Item = (usize, usize, u32)> {
-    // SAFETY: the memory map primitives have no preconditions.
-    let count = unsafe { kern_miri_memory_map_len() };
-    (0..count).filter_map(|i| {
-        let (mut base, mut len, mut kind) = (0usize, 0usize, 0u32);
-        // SAFETY: the out pointers are valid for writes.
-        let ok = unsafe { kern_miri_memory_map_entry(i, &mut base, &mut len, &mut kind) };
-        (ok && len > 0).then_some((base, len, kind))
-    })
+    (0..)
+        .map_while(|i| {
+            let (mut base, mut len, mut kind) = (0usize, 0usize, 0u32);
+            // SAFETY: the out pointers are valid for writes.
+            let ok = unsafe { kern_miri_memory_map_entry(i, &mut base, &mut len, &mut kind) };
+            ok.then_some((base, len, kind))
+        })
+        .filter(|&(_, len, _)| len > 0)
 }
 
 struct KmiriBootCallback;
