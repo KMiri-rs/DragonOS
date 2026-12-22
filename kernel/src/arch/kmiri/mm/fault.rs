@@ -10,7 +10,7 @@ use system_error::SystemError;
 
 use crate::{
     arch::{interrupt::TrapFrame, ipc::signal::Signal, CurrentIrqArch, MMArch},
-    exception::InterruptArch,
+    exception::{extable::ExceptionTableManager, InterruptArch},
     ipc::{
         signal::force_sig_fault_to_current,
         signal_types::{BUS_ADRERR, SEGV_ACCERR, SEGV_MAPERR},
@@ -62,9 +62,11 @@ pub(in crate::arch::kmiri) unsafe fn user_page_fault(
     user_addr_fault(fault, Some(frame));
 }
 
-/// An access of the kernel to user memory, which had interrupts enabled if
-/// `irq_enabled`; they are disabled now. Returns whether the page is mapped now.
-pub(super) unsafe fn kernel_page_fault(fault: Fault, irq_enabled: bool) -> bool {
+/// An access of the kernel to user memory by the instruction at `pc`, which had
+/// interrupts enabled if `irq_enabled`; they are disabled now. Returns where the
+/// program counter is afterwards: still `pc` if the page is mapped now, and the
+/// instruction runs again, else the recovery address of the instruction.
+pub(super) unsafe fn kernel_page_fault(fault: Fault, irq_enabled: bool, pc: usize) -> usize {
     if !fault.address.check_user() {
         panic!(
             "page fault of the kernel at a kernel address: {fault:x?}, pid: {}",
@@ -74,10 +76,26 @@ pub(super) unsafe fn kernel_page_fault(fault: Fault, irq_enabled: bool) -> bool 
     if irq_enabled {
         CurrentIrqArch::interrupt_enable();
     }
-    if ProcessManager::current_pcb().pagefault_disabled() > 0 {
-        return false;
+    if ProcessManager::current_pcb().pagefault_disabled() > 0 || !user_addr_fault(fault, None) {
+        return kernel_access_failed(fault, pc);
     }
-    user_addr_fault(fault, None)
+    pc
+}
+
+/// An access of the kernel to user memory, by the instruction at `pc`, that the
+/// kernel does not resolve: it goes on at the recovery address that the
+/// exception table has for the instruction. Without one, the access is a bug.
+fn kernel_access_failed(fault: Fault, pc: usize) -> usize {
+    if let Some(fixup) = ExceptionTableManager::search_exception_table(pc) {
+        return fixup;
+    }
+    error!(
+        "Kernel code at {:#x} illegally accessed user address {:#x} \
+         without exception table entry",
+        pc,
+        fault.address.data()
+    );
+    panic!("Illegal user space access from kernel");
 }
 
 /// A fault at an address of a user program: by the program itself, with the
@@ -96,7 +114,7 @@ unsafe fn user_addr_fault(fault: Fault, user: Option<&TrapFrame>) -> bool {
     }
 
     // The end of a fault that the kernel does not resolve: a signal for the
-    // program, a failed access for the kernel.
+    // program; for the kernel, the exception table (`kernel_page_fault`).
     let fail = |signal: Signal, code: i32| -> bool {
         if user.is_none() {
             return false;
@@ -333,7 +351,7 @@ unsafe fn user_addr_fault(fault: Fault, user: Option<&TrapFrame>) -> bool {
         }
 
         let Some(frame) = user else {
-            // 内核态访问用户地址（如 copy_from_user）返回 -EFAULT，而不是发送信号/崩溃
+            // 内核态访问用户地址（如 copy_from_user）应走异常表修复，返回 -EFAULT，而不是发送信号/崩溃
             return false;
         };
         if reason.contains(VmFaultReason::VM_FAULT_OOM) {
