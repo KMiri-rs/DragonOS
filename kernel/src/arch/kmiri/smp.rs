@@ -49,6 +49,10 @@ impl SMPArch for KmiriSMPArch {
 
     fn start_cpu(cpu_id: ProcessorId, _hp_state: &CpuHpCpuState) -> Result<(), SystemError> {
         let cpu = cpu_id.data() as usize;
+        // It starts with the page table of the CPU that starts it.
+        // SAFETY: this reads which one that is.
+        let root = unsafe { MMArch::table(PageTableKind::Kernel) };
+        super::mm::init_root(cpu, root.data());
         // SAFETY: the stack of this CPU is used by nothing else.
         unsafe {
             let start = (&raw const START_STACKS[cpu]) as usize;

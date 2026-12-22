@@ -62,8 +62,8 @@ mod arch;
 /// The BSP entry under KMiri (`arch/kmiri/init/boot.rs`), which the `kmiri`
 /// binary calls.
 #[cfg(miri)]
-pub fn kmiri_entry() -> ! {
-    arch::init::boot::kmiri_entry()
+pub fn kmiri_entry(argc: isize, argv: *const *const u8) -> ! {
+    arch::init::boot::kmiri_entry(argc, argv)
 }
 #[macro_use]
 mod libs;

@@ -14,8 +14,8 @@ use log::{debug, info};
 use system_error::SystemError;
 
 use super::primitives::{
-    kern_miri_get_root_page_table, kern_miri_set_root_page_table, kern_miri_tlb_flush_addr,
-    kern_miri_tlb_flush_all,
+    current_cpu, irq_disable, irq_enable, irq_is_enabled, kern_miri_set_root_page_table,
+    kern_miri_tlb_flush_addr, kern_miri_tlb_flush_all,
 };
 use crate::{
     arch::MMArch,
@@ -35,6 +35,7 @@ use crate::{
         kernel_mapper::KernelMapper,
         memblock::mem_block_manager,
         page::{EntryFlags, PageEntry, PageTable, PAGE_1G_SHIFT},
+        percpu::PerCpu,
         ucontext::LockedVMA,
         MemoryManagementArch, PageTableKind, PhysAddr, VirtAddr, VmFlags,
     },
@@ -46,6 +47,15 @@ static INNER_ALLOCATOR: SpinLock<Option<BuddyAllocator<MMArch>>> = SpinLock::new
 
 /// The root of the first kernel page table, which `allocator_init` makes.
 static INITIAL_PAGE_TABLE: AtomicUsize = AtomicUsize::new(0);
+
+/// The root of the page table of each CPU, which natively a register holds.
+static ROOTS: [AtomicUsize; PerCpu::MAX_CPU_NUM as usize] =
+    [const { AtomicUsize::new(0) }; PerCpu::MAX_CPU_NUM as usize];
+
+/// The CPU `cpu` starts with the page table at `root`.
+pub(super) fn init_root(cpu: usize, root: usize) {
+    ROOTS[cpu].store(root, Ordering::Relaxed);
+}
 
 /// 内存管理架构结构体
 #[derive(Debug, Clone, Copy, Hash)]
@@ -126,7 +136,7 @@ impl MemoryManagementArch for KmiriMMArch {
     unsafe fn table(table_kind: PageTableKind) -> PhysAddr {
         match table_kind {
             PageTableKind::Kernel | PageTableKind::User => {
-                PhysAddr::new(kern_miri_get_root_page_table())
+                PhysAddr::new(ROOTS[current_cpu()].load(Ordering::Relaxed))
             }
             _ => todo!("Unsupported table kind: {:?}", table_kind),
         }
@@ -135,7 +145,14 @@ impl MemoryManagementArch for KmiriMMArch {
     /// 设置顶级页表的物理地址到处理器中
     unsafe fn set_table(_table_kind: PageTableKind, table: PhysAddr) {
         compiler_fence(Ordering::SeqCst);
+        // An interrupt handler must not see `ROOTS` and the CPU disagree.
+        let irq_enabled = irq_is_enabled();
+        irq_disable();
         kern_miri_set_root_page_table(table.data());
+        ROOTS[current_cpu()].store(table.data(), Ordering::Relaxed);
+        if irq_enabled {
+            irq_enable();
+        }
         kern_miri_tlb_flush_all(false);
         compiler_fence(Ordering::SeqCst);
     }

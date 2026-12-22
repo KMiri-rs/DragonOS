@@ -917,7 +917,10 @@ fn destroy(mut record: Box<AllocationRecord>) {
     // KMiri bookkeeping: the block ends before its pages are unmapped.
     #[cfg(miri)]
     if record.kmiri_vmap {
-        crate::arch::kmiri::vmap_died(record.mapped_start().data());
+        crate::arch::kmiri::vmap_died(
+            record.mapped_start().data(),
+            record.pages * MMArch::PAGE_SIZE,
+        );
     }
     if record.reserved {
         let allocation_start = record.start;

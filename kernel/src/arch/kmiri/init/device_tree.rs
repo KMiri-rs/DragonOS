@@ -4,7 +4,6 @@
 //! (`driver/virtio/mmio.rs`), as natively on RISC-V. This writes such a tree:
 //! the virtio-mmio nodes, and the interrupt controller their interrupt lines
 //! are numbered for. Nothing else is in it.
-use super::super::primitives::kern_miri_device_entry;
 
 const SIZE: usize = 0x2000;
 
@@ -112,15 +111,15 @@ pub(super) fn build() -> *const u8 {
     tree.property_u32("phandle", CONTROLLER);
     tree.end_node();
 
-    for index in 0.. {
-        let (mut base, mut len, mut line, mut flags) = (0usize, 0usize, 0u32, 0u32);
-        // SAFETY: the out pointers are valid for writes.
-        if !unsafe { kern_miri_device_entry(index, &mut base, &mut len, &mut line, &mut flags) } {
-            break;
-        }
+    let info = super::boot::BootInfo::get();
+    for &[base, len, line] in info.devices() {
         // Bit 0: devices see memory through an address translation, which
         // DragonOS has no driver for.
-        assert_eq!(flags & 1, 0, "DragonOS has no driver for DMA translation");
+        assert_eq!(
+            info.flags & 1,
+            0,
+            "DragonOS has no driver for DMA translation"
+        );
         tree.begin_node(format_args!("virtio_mmio@{base:x}"));
         tree.property("compatible", b"virtio,mmio\0");
         let mut reg = [0u8; 16];
@@ -128,7 +127,7 @@ pub(super) fn build() -> *const u8 {
         reg[8..].copy_from_slice(&(len as u64).to_be_bytes());
         tree.property("reg", &reg);
         tree.property_u32("interrupt-parent", CONTROLLER);
-        tree.property_u32("interrupts", line);
+        tree.property_u32("interrupts", line as u32);
         tree.end_node();
     }
 

@@ -5,6 +5,6 @@
 extern crate dragonos_kernel;
 
 #[no_mangle]
-fn miri_start(_argc: isize, _argv: *const *const u8) -> isize {
-    dragonos_kernel::kmiri_entry()
+fn miri_start(argc: isize, argv: *const *const u8) -> isize {
+    dragonos_kernel::kmiri_entry(argc, argv)
 }
