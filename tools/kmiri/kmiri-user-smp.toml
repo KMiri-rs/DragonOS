@@ -199,6 +199,14 @@ occurrence = 34
 base_addr = 0x1000_1000
 irq = 1
 
+# The exception table, which the link script of every native architecture
+# keeps: the entries of the accesses to user memory that may fault
+# (kernel/src/arch/kmiri/mm/user_access.rs).
+[[link_section]]
+name = "__ex_table"
+start = "__start___ex_table"
+end = "__stop___ex_table"
+
 # The linkme distributed slices: KMiri plays the linker (link.lds keeps them).
 [[link_section]]
 name = "linkme_CASTERS"
