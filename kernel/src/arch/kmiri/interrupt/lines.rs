@@ -5,7 +5,7 @@ use alloc::{string::ToString, sync::Arc};
 use system_error::SystemError;
 
 use crate::{
-    arch::primitives::{irq_line_ack, irq_line_set_masked, irq_line_set_target},
+    arch::primitives::{irq_line_ack, irq_line_set_masked},
     exception::{
         handle::fast_eoi_irq_handler,
         irqchip::{IrqChip, IrqChipFlags, IrqChipSetMaskResult},
@@ -80,7 +80,12 @@ impl IrqChip for LineChip {
             possible.first()
         }
         .ok_or(SystemError::EINVAL)?;
-        irq_line_set_target(irq.hardware_irq().data(), cpu.data() as usize);
+        // The machine delivers the interrupts of its devices to CPU 0. Another CPU is
+        // refused as one that the line cannot interrupt, with the error that the callers
+        // get from a chip that cannot set an affinity.
+        if cpu.data() != 0 {
+            return Err(SystemError::EINVAL);
+        }
         irq.common_data()
             .set_effective_affinity(CpuMask::from_cpu(cpu));
         Ok(IrqChipSetMaskResult::Done)

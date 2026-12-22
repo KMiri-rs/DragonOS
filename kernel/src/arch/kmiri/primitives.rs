@@ -31,7 +31,6 @@ pub struct UserRegs {
 extern "Rust" {
     // Boot.
     pub(super) fn kern_miri_cmdline(len: *mut usize) -> usize;
-    pub(super) fn kern_miri_memory_map_len() -> usize;
     pub(super) fn kern_miri_memory_map_entry(
         index: usize,
         base: *mut usize,
@@ -75,7 +74,6 @@ extern "Rust" {
     fn kern_miri_wait_for_interrupt(enable_irq: bool);
     pub(super) fn kern_miri_register_irq_entry(entry: fn(kind: u32, line: u32));
     fn kern_miri_ipi_send(cpu: usize);
-    fn kern_miri_irq_line_set_target(line: u32, cpu: usize);
     fn kern_miri_irq_line_set_masked(line: u32, masked: bool);
     fn kern_miri_irq_line_ack(line: u32);
     fn kern_miri_time_now() -> u64;
@@ -118,7 +116,7 @@ extern "Rust" {
     fn kern_miri_vmap_born(ptr: *mut u8, size: usize) -> *mut u8;
     fn kern_miri_vmap_died(ptr: *mut u8);
     fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
-    fn kern_miri_object_died_layout(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
+    fn kern_miri_object_died(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_dma_map(daddr: usize, ptr: *mut u8, len: usize, dir: usize);
     fn kern_miri_dma_unmap(daddr: usize, len: usize);
 }
@@ -173,11 +171,6 @@ pub(crate) fn enable_irq_and_wait() {
 pub(crate) fn ipi_send(cpu: usize) {
     // SAFETY: `cpu` is a CPU of the machine.
     unsafe { kern_miri_ipi_send(cpu) }
-}
-
-pub(crate) fn irq_line_set_target(line: u32, cpu: usize) {
-    // SAFETY: `cpu` is a CPU of the machine.
-    unsafe { kern_miri_irq_line_set_target(line, cpu) }
 }
 
 pub(crate) fn irq_line_set_masked(line: u32, masked: bool) {
@@ -281,7 +274,7 @@ pub(crate) fn object_died(ptr: *mut u8, layout: core::alloc::Layout) -> *mut u8 
     if ptr.is_null() {
         return ptr;
     }
-    unsafe { kern_miri_object_died_layout(ptr, layout.size(), layout.align()) }
+    unsafe { kern_miri_object_died(ptr, layout.size(), layout.align()) }
 }
 
 /// DMA bookkeeping: the kernel hands the `len` bytes at `ptr`, which devices
