@@ -13,19 +13,35 @@
 //! the kernel stack size and the entry.
 use crate::mm::MemoryManagementArch;
 
-/// The registers of a user program: what `user_step` works on.
+/// Where a user program goes on. The kernel sets it, and `user_step` moves it on.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
-pub struct UserRegs {
+pub struct UserPosition {
     pub pc: usize,
     pub sp: usize,
     pub tls: usize,
-    /// The number of the system call the program made.
-    pub nr: usize,
-    /// Its arguments.
-    pub args: [usize; 6],
-    /// Its results; Linux system calls use the first.
-    pub ret: [usize; 4],
+    /// What the kernel hands to the program: the result of a system call (the
+    /// first), or the arguments of a signal handler.
+    pub values: [usize; 4],
+}
+
+/// Why a user program entered the kernel. `user_step` sets all of it.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct UserEntry {
+    pub kind: usize,
+    /// What the kind tells; the words that it does not use are 0.
+    pub words: [usize; 7],
+}
+
+impl UserEntry {
+    /// A system call: its number and its arguments.
+    pub const SYSCALL: usize = 0;
+    /// A page fault: the address, whether the access was a write, and whether
+    /// the page was present.
+    pub const PAGE_FAULT: usize = 1;
+    /// The program ran for a while, or an interrupt takes the CPU out of it.
+    pub const INTERRUPT: usize = 2;
 }
 
 extern "Rust" {
@@ -48,7 +64,7 @@ extern "Rust" {
         stack_size: usize,
     ) -> usize;
     pub(super) fn kern_miri_context_switch(context: usize);
-    pub(super) fn kern_miri_user_step(ctx: usize, regs: *mut UserRegs, out: *mut usize) -> usize;
+    pub(super) fn kern_miri_user_step(ctx: usize, pos: *mut UserPosition, why: *mut UserEntry);
 
     // Interrupts and time.
     fn kern_miri_irq_enable();

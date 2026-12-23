@@ -11,7 +11,7 @@
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use super::interrupt::TrapFrame;
-use super::primitives::{self, irq_disable, irq_enable, kern_miri_user_step};
+use super::primitives::{self, irq_disable, irq_enable, kern_miri_user_step, UserEntry};
 use super::syscall::syscall_handler;
 use crate::mm::percpu::PerCpu;
 
@@ -22,7 +22,7 @@ extern "C" {
     fn irqentry_exit(frame: &mut TrapFrame);
 }
 
-/// Runs the user program of the current task, whose registers are `frame`,
+/// Runs the user program of the current task, whose frame is `frame`,
 /// from the point where the kernel returns to it.
 ///
 /// # Safety
@@ -33,13 +33,17 @@ pub(super) unsafe fn run(frame: *mut TrapFrame) -> ! {
     return_to_user(frame);
     loop {
         user_mode(frame);
-        let mut out = [0usize; 3];
-        match kern_miri_user_step(frame as usize, &raw mut (*frame).regs, out.as_mut_ptr()) {
-            0 => syscall(frame),
-            1 => page_fault(frame, out),
+        kern_miri_user_step(
+            frame as usize,
+            &raw mut (*frame).position,
+            &raw mut (*frame).entry,
+        );
+        match (*frame).entry.kind {
+            UserEntry::SYSCALL => syscall(frame),
+            UserEntry::PAGE_FAULT => page_fault(frame),
             // The program computes: the interrupts that became pending arrive
             // in `user_mode`.
-            2 => {}
+            UserEntry::INTERRUPT => {}
             kind => panic!("KMiri: unknown user step {kind}"),
         }
     }
@@ -125,7 +129,10 @@ unsafe fn return_to_user(frame: *mut TrapFrame) {
 unsafe fn syscall(frame: *mut TrapFrame) {
     irq_disable();
     let f = &mut *frame;
-    f.leave_user(Some(f.regs.nr));
+    // The program has taken the values, maybe as the arguments of a signal
+    // handler. The result is only the first of them.
+    f.position.values = [0; 4];
+    f.leave_user(Some(f.entry.words[0]));
     irqentry_enter(f);
     irq_enable();
     syscall_handler(f);
@@ -135,9 +142,10 @@ unsafe fn syscall(frame: *mut TrapFrame) {
 
 /// A user access that found no page, or one that does not allow it. The step
 /// is made again when the program goes on.
-unsafe fn page_fault(frame: *mut TrapFrame, [address, write, present]: [usize; 3]) {
+unsafe fn page_fault(frame: *mut TrapFrame) {
     irq_disable();
     let f = &mut *frame;
+    let [address, write, present, ..] = f.entry.words;
     f.leave_user(None);
     irqentry_enter(f);
     super::mm::fault::user_page_fault(f, address, write != 0, present != 0);
