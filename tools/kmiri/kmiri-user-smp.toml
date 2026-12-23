@@ -15,180 +15,156 @@ random_injection_rate = 0.0
 random_seed = 0
 trace = false
 
-# A timer interrupt each of 24 times that a child is in user mode, from when the
-# parent lets the children go (they have been there ten times by then), in
-# `user_program_runs` (kernel/src/arch/kmiri/user.rs), after the other CPU ran
-# to its own switch point (below). KMiri moves the clock to where the CPU's timer
-# expires. Each CPU has two children, so the scheduler wants to switch at every
-# tick. Only a task that fork made starts in `user_start`
-# (kernel/src/arch/kmiri/process/mod.rs).
+# 24 timer interrupts while a child is in user mode (`user = true`), from when the
+# parent lets the children go (they have been there ten times by then), after the
+# other CPU ran to its own switch point (below). KMiri moves the clock to where the
+# CPU's timer expires. Each CPU has two children, so the scheduler wants to switch
+# at every tick. After an interrupt the kernel returns to user mode once more
+# before the program goes on, so every other return takes one. Only a task that
+# fork made starts in `user_start` (kernel/src/arch/kmiri/process/mod.rs).
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
 occurrence = 11
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 12
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 13
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 14
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 15
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 16
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 17
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 18
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 19
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 20
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 21
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 22
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 23
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 24
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 25
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 26
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 27
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 28
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 29
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 30
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 31
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 32
-
-[[irq.inject]]
-source = "timer"
-function = "user::user_program_runs"
-within = "process::user_start"
-block = 0
 occurrence = 33
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 34
+occurrence = 35
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 37
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 39
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 41
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 43
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 45
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 47
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 49
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 51
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 53
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 55
+
+[[irq.inject]]
+source = "timer"
+user = true
+within = "process::user_start"
+occurrence = 57
 
 # Every CPU caches the translations it uses.
 [tlb]
@@ -389,17 +365,14 @@ num_cpus = 2
 switch_rate = 0.0
 seed = 0
 
-# Where a child is about to turn interrupts on in `user_mode`
-# (kernel/src/arch/kmiri/user.rs), after it marked its CPU as in user mode, the
-# other CPU runs until it gets there too: the two CPUs enter user mode in turn,
-# and each takes its interrupt (above) right after the other marked itself. Block
-# 2 of `user_mode` is the one that calls `irq_enable`; a change of `user_mode`
-# may give it another number. The point is not in `irq_enable`, which the children
-# also reach inside their system calls: the CPUs would then take turns there, and one would
-# not enter user mode while the other is in it. /init is not a child, so the
-# other CPU never runs while /init is in user mode, and /init stays alive to
-# check how its children exited.
+# Where the kernel is about to return a child to user mode (`run` in
+# kernel/src/arch/kmiri/user.rs), the other CPU runs until it gets there too: the
+# two CPUs enter user mode in turn. Block 2 of `run` is the one that calls
+# `kern_miri_user_step`; a change of `run` may give it another number. /init is
+# not a child, so the other CPU never runs while /init is in user mode, and /init
+# stays alive to check how its children exited.
 [[smp.switch]]
-function = "user::user_mode"
+function = "dragonos_kernel::arch::kmiri::user::run"
+exact = true
 within = "process::user_start"
 block = 2

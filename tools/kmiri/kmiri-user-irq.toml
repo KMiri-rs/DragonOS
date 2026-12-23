@@ -14,28 +14,23 @@ random_injection_rate = 0.0
 random_seed = 0
 trace = false
 
-# Two timer interrupts in a row in user mode, the first time the child of the
-# fork is there (`user_mode`, kernel/src/arch/kmiri/user.rs): one where
-# `user_mode` has turned interrupts on (its block 3, which calls
-# `user_program_runs`; a change of `user_mode` may give it another number),
-# the other in `user_program_runs`. KMiri moves the clock to where the CPU's
-# timer expires. The parent computes meanwhile, so the scheduler wants to
-# switch to it at both ticks. Only a task that fork made starts in
+# Two timer interrupts in a row in user mode (`user = true`): the first and the
+# second time that the child of the fork is there. KMiri moves the clock to where
+# the CPU's timer expires. The parent computes meanwhile, so the scheduler wants
+# to switch to it at both ticks. Only a task that fork made starts in
 # `user_start` (kernel/src/arch/kmiri/process/mod.rs), so the parent, /init,
 # takes neither.
 [[irq.inject]]
 source = "timer"
-function = "user::user_mode"
+user = true
 within = "process::user_start"
-block = 3
 occurrence = 1
 
 [[irq.inject]]
 source = "timer"
-function = "user::user_program_runs"
+user = true
 within = "process::user_start"
-block = 0
-occurrence = 1
+occurrence = 2
 
 # Every CPU caches the translations it uses.
 [tlb]

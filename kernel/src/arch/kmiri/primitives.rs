@@ -40,7 +40,7 @@ impl UserEntry {
     /// A page fault: the address, whether the access was a write, and whether
     /// the page was present.
     pub const PAGE_FAULT: usize = 1;
-    /// The program ran for a while, or an interrupt takes the CPU out of it.
+    /// An interrupt: the arguments that `irq_entry` gets for one of kernel code.
     pub const INTERRUPT: usize = 2;
 }
 
