@@ -25,9 +25,10 @@ impl KernelThreadMechanism {
         let create_info: *const KernelThreadCreateInfo =
             KernelThreadCreateInfo::generate_unsafe_arc_ptr(info.clone());
 
-        // The frame carries the pointer to the new thread.
+        // The frame carries the pointer to the new thread, and no user program.
+        // `copy_thread` sets the first of the values.
         let mut frame = TrapFrame::new();
-        frame.regs.args[0] = create_info as usize;
+        frame.position.values[1] = create_info as usize;
 
         // fork失败的话，子线程不会执行。否则将导致内存安全问题。
         // Kernel threads must not be traced by ptrace, nor report
@@ -58,7 +59,7 @@ impl KernelThreadMechanism {
 /// The first code of a kernel thread, with the frame that `__inner_create`
 /// made: enables interrupts and calls stage 2 with the pointer in the frame.
 pub(super) unsafe fn bootstrap(frame: *const TrapFrame) -> ! {
-    let create_info = (*frame).regs.args[0] as *const KernelThreadCreateInfo;
+    let create_info = (*frame).position.values[1] as *const KernelThreadCreateInfo;
     primitives::irq_enable();
     kernel_thread_bootstrap_stage2(create_info)
 }

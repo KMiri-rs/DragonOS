@@ -2,7 +2,7 @@
 //!
 //! What is delivered, and what happens to the interrupted system call, is as
 //! on the other architectures. The frame on the user stack holds the registers
-//! KMiri knows ([`UserRegs`]).
+//! KMiri knows ([`UserPosition`], [`UserEntry`]).
 pub use crate::ipc::generic_signal::AtomicGenericSignal as AtomicSignal;
 pub use crate::ipc::generic_signal::GenericSigChildCode as SigChildCode;
 pub use crate::ipc::generic_signal::GenericSigSet as SigSet;
@@ -23,7 +23,9 @@ use system_error::SystemError;
 
 use crate::{
     arch::{
-        interrupt::TrapFrame, primitives::UserRegs, syscall::nr::SYS_RESTART_SYSCALL,
+        interrupt::TrapFrame,
+        primitives::{UserEntry, UserPosition},
+        syscall::nr::SYS_RESTART_SYSCALL,
         CurrentIrqArch, MMArch,
     },
     exception::InterruptArch,
@@ -77,15 +79,16 @@ struct StackT {
 
 /// `ucontext_t` of the user program. A handler finds the stack and the mask
 /// where the C library of a 64-bit Linux program has them; between them is
-/// room for the registers of a processor, which holds KMiri's.
+/// room for the registers of a processor, which holds what KMiri has instead.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 struct UserContext {
     flags: usize,
     link: usize,
     stack: StackT,
-    regs: UserRegs,
-    reserved: [usize; 18],
+    position: UserPosition,
+    entry: UserEntry,
+    reserved: [usize; 17],
     /// The first 64 signals of 1024; the kernel has no more.
     sigmask: [u64; 16],
 }
@@ -104,8 +107,9 @@ impl UserContext {
             flags: 0,
             link: 0,
             stack: stack.to_user_stack(),
-            regs: frame.regs,
-            reserved: [0; 18],
+            position: frame.position,
+            entry: frame.entry,
+            reserved: [0; 17],
             sigmask,
         }
     }
@@ -113,10 +117,13 @@ impl UserContext {
     /// The program goes on where the signal interrupted it. The handler shares
     /// the thread's local storage, and may have moved it.
     fn restore(&self, frame: &mut TrapFrame) {
-        frame.regs = UserRegs {
-            tls: frame.regs.tls,
-            ..self.regs
+        frame.position = UserPosition {
+            tls: frame.position.tls,
+            ..self.position
         };
+        // Also why the program had entered the kernel: the handler entered it
+        // since, and the call to make again (`try_restart_syscall`) is there.
+        frame.entry = self.entry;
     }
 }
 
@@ -389,7 +396,7 @@ fn try_restart_syscall(frame: &mut TrapFrame) {
             SystemError::ERESTARTSYS | SystemError::ERESTARTNOHAND | SystemError::ERESTARTNOINTR,
         ) => repeat_syscall(frame),
         Some(SystemError::ERESTART_RESTARTBLOCK) => {
-            frame.regs.nr = SYS_RESTART_SYSCALL;
+            frame.entry.words[0] = SYS_RESTART_SYSCALL;
             repeat_syscall(frame);
         }
         _ => {}
@@ -577,16 +584,14 @@ fn setup_frame(
         SystemError::EFAULT
     })?;
 
-    // The handler gets the signal, the siginfo and the context.
-    trap_frame.set_syscall_args([
+    // The handler gets the signal, the siginfo and the context. The result of
+    // the system call was in the same place; `frame` has it.
+    trap_frame.position.values = [
         sig as usize,
         frame_ptr + offset_of!(SigFrame, siginfo),
         frame_ptr + offset_of!(SigFrame, context),
         0,
-        0,
-        0,
-    ]);
-    trap_frame.set_return_value(0);
+    ];
     trap_frame.set_stack_pointer(frame_ptr);
     trap_frame.set_pc(handler.data());
     Ok(())

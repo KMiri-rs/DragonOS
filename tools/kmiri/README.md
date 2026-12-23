@@ -141,9 +141,8 @@ that an interrupt that arrives in user mode right after another one enters
 from user mode too, as natively, where the first returns to user mode. It is
 `kmiri.toml` with another user program, `user-irq.steps.toml`, which forks a
 child that exits at once and checks that it exited with status 0, and with two
-timer interrupts at program points (`[[irq.inject]]`), the first time the child
-is in user mode (`user_mode` in `kernel/src/arch/kmiri/user.rs`): one where
-`irq_enable` turns interrupts on, the other in `user_program_runs`. KMiri moves
+timer interrupts in user mode (`[[irq.inject]]` with `user = true`), the first
+and the second time that the child is there. KMiri moves
 the clock to where the CPU's timer expires, so these are the interrupts the
 kernel asked for. The parent computes after the fork, so that it is runnable
 and the second interrupt asks for a reschedule. If that one entered as from the
@@ -170,21 +169,18 @@ exit code 0.
 ```
 
 `kmiri-user-smp.toml` (`run.sh tools/kmiri/kmiri-user-smp.toml`) checks
-that a CPU entering or leaving user mode leaves the other CPU's user mode as
-it is: natively user mode is the privilege level of one CPU, and the port
-keeps one mark of user mode per CPU. It is `kmiri-smp.toml` with another user
-program, `user-smp.steps.toml`: `/init` forks two children that move to CPU 1,
+interrupts of user mode on two CPUs at once. It is `kmiri-smp.toml` with another
+user program, `user-smp.steps.toml`: `/init` forks two children that move to CPU 1,
 waits until they are there, forks two that stay on CPU 0, lets all four go at
 once, and checks that all exit with status 0; the children make system calls,
 so that they enter and leave user mode again and again. KMiri switches CPUs only
-at program points (`switch_rate = 0`, `[[smp.switch]]`): where a child is about
-to turn interrupts on in `user_mode`, so that the children on the two CPUs enter
+at program points (`switch_rate = 0`, `[[smp.switch]]`): where the kernel is
+about to return a child to user mode, so that the children on the two CPUs enter
 user mode in turn; and the timer interrupt of the CPU arrives while a child is
-in user mode (`[[irq.inject]]` in `user_program_runs`), which asks for a
-reschedule, as the other child of that CPU is runnable. With one mark for both CPUs the interrupt
-would find the other CPU's mark, or none, and enter as from the kernel; the
-child would then panic at its next entry into the kernel ("invalid RCU context
-transition") and `/init` would find a status other than 0. Expected: KMiri
+in user mode (`[[irq.inject]]` with `user = true`), which asks for a
+reschedule, as the other child of that CPU is runnable. If an interrupt entered as
+from the kernel, the child would panic at its next entry into the kernel ("invalid RCU
+context transition") and `/init` would find a status other than 0. Expected: KMiri
 reports the switches (`KMiri SMP: ... action=switch-point ... moved=true`),
 most of them right before one of the 24 interrupts (`KMiri IRQ: ...
 action=injected`), then the power-off and exit code 0.

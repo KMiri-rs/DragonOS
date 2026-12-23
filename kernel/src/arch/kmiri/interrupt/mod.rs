@@ -20,7 +20,7 @@ use crate::{
 };
 
 use super::asm::irqflags::{local_irq_restore, local_irq_save};
-use super::primitives::{self, UserRegs};
+use super::primitives::{self, UserEntry, UserPosition};
 
 pub struct KmiriInterruptArch;
 
@@ -79,13 +79,16 @@ impl InterruptArch for KmiriInterruptArch {
 /// `orig_nr` of a frame that is not of a system call.
 const NO_SYSCALL: usize = usize::MAX;
 
-/// The registers of a user context, as the kernel keeps them while it runs: at
-/// the top of the task's kernel stack. For an interrupt of kernel code there
-/// is an empty one, as the kernel's own registers are KMiri's.
+/// What the kernel keeps of a user context while the kernel runs: at the top
+/// of the task's kernel stack. For an interrupt of kernel code there is an
+/// empty one, as the kernel's own context is KMiri's.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct TrapFrame {
-    pub(super) regs: UserRegs,
+    /// Where the program goes on.
+    pub(super) position: UserPosition,
+    /// Why it entered the kernel.
+    pub(super) entry: UserEntry,
     /// The number of the system call the kernel was entered with, which stays
     /// when the system call sets its result.
     orig_nr: usize,
@@ -103,7 +106,8 @@ impl Default for TrapFrame {
 impl TrapFrame {
     pub fn new() -> Self {
         Self {
-            regs: UserRegs::default(),
+            position: UserPosition::default(),
+            entry: UserEntry::default(),
             orig_nr: 0,
             from_user: false,
         }
@@ -124,25 +128,26 @@ impl TrapFrame {
         self.orig_nr = nr.unwrap_or(NO_SYSCALL);
     }
 
-    /// The registers with which a new program starts.
+    /// A new program starts.
     pub(super) fn start_program(&mut self, entry: usize, sp: usize) {
-        self.regs = UserRegs {
+        self.position = UserPosition {
             pc: entry,
             sp,
-            ..UserRegs::default()
+            ..UserPosition::default()
         };
+        self.entry = UserEntry::default();
         self.from_user = true;
     }
 
     /// 设置中断栈帧返回值
     pub fn set_return_value(&mut self, value: usize) {
-        self.regs.ret[0] = value;
+        self.position.values[0] = value;
     }
 
     /// Reads the return value of the system call.
     #[inline]
     pub fn get_syscall_return(&self) -> usize {
-        self.regs.ret[0]
+        self.position.values[0]
     }
 
     /// 判断当前中断是否来自用户模式
@@ -152,41 +157,48 @@ impl TrapFrame {
 
     /// 设置当前的程序计数器
     pub fn set_pc(&mut self, pc: usize) {
-        self.regs.pc = pc;
+        self.position.pc = pc;
     }
 
     /// 获取当前的程序计数器
     #[inline]
     pub fn pc(&self) -> usize {
-        self.regs.pc
+        self.position.pc
     }
 
     /// 返回当前 TrapFrame 对应的用户态栈指针。
     #[inline(always)]
     pub fn stack_pointer(&self) -> usize {
-        self.regs.sp
+        self.position.sp
     }
 
     pub fn set_stack_pointer(&mut self, sp: usize) {
-        self.regs.sp = sp;
+        self.position.sp = sp;
     }
 
     /// The address of the thread's local storage.
     pub fn tls(&self) -> usize {
-        self.regs.tls
+        self.position.tls
     }
 
     pub fn set_tls(&mut self, tls: usize) {
-        self.regs.tls = tls;
+        self.position.tls = tls;
     }
 
-    /// The arguments of the system call.
+    /// The arguments of the system call; 0 if the kernel was entered for
+    /// something else.
     pub fn syscall_args(&self) -> [usize; 6] {
-        self.regs.args
+        if self.entry.kind != UserEntry::SYSCALL {
+            return [0; 6];
+        }
+        let [_nr, args @ ..] = self.entry.words;
+        args
     }
 
     pub fn set_syscall_args(&mut self, args: [usize; 6]) {
-        self.regs.args = args;
+        if self.entry.kind == UserEntry::SYSCALL {
+            self.entry.words[1..].copy_from_slice(&args);
+        }
     }
 
     /// 获取系统调用号
@@ -214,7 +226,7 @@ impl TrapFrame {
     /// # Returns
     /// 返回一个 `Option<SystemError>`，表示系统调用的错误码。
     pub unsafe fn syscall_error(&self) -> Option<SystemError> {
-        let val = self.regs.ret[0] as i32;
+        let val = self.position.values[0] as i32;
         SystemError::from_posix_errno(val)
     }
 
@@ -232,11 +244,11 @@ impl ProbeArgs for TrapFrame {
         self
     }
     fn break_address(&self) -> usize {
-        self.regs.pc - 1
+        self.position.pc - 1
     }
 
     fn debug_address(&self) -> usize {
-        self.regs.pc
+        self.position.pc
     }
 }
 
@@ -245,11 +257,11 @@ impl uprobe::ProbeArgs for TrapFrame {
         self
     }
     fn break_address(&self) -> usize {
-        self.regs.pc - 1
+        self.position.pc - 1
     }
 
     fn debug_address(&self) -> usize {
-        self.regs.pc
+        self.position.pc
     }
 }
 
@@ -259,7 +271,7 @@ impl crate::process::rseq::RseqTrapFrame for TrapFrame {
         ProcessManager::current_pcb()
             .uprobe
             .active_probe_vaddr()
-            .unwrap_or(self.regs.pc)
+            .unwrap_or(self.position.pc)
     }
 
     #[inline]
@@ -267,6 +279,6 @@ impl crate::process::rseq::RseqTrapFrame for TrapFrame {
         // rseq owns the final redirect. Consume an active probe step first so
         // its later completion cannot restore its return address over `ip`.
         crate::exception::uprobe::abort_current_xol(self);
-        self.regs.pc = ip;
+        self.position.pc = ip;
     }
 }
