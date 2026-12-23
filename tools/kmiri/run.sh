@@ -10,6 +10,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HERE/out}
 TOML=$(realpath "${1:-$HERE/kmiri.toml}")
 mkdir -p "$OUT"/root/{dev,proc,sys} "$HERE/out"
+[ -z "$KMIRI_USER_PROGRAM" ] || mkdir -p "$OUT"/root/{bin,tmp}
 gcc -static -nostdlib -fno-stack-protector -fno-pie -no-pie -O1 -o "$OUT/root/init" "$HERE/init.c"
 if grep -q '^\[\[virtio_blk\]\]' "$TOML"; then
     # FAT32 in an MBR partition, as the native default disk image; the configuration names
