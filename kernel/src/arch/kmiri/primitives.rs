@@ -29,25 +29,8 @@ pub struct UserRegs {
 }
 
 extern "Rust" {
-    // Boot.
-    pub(super) fn kern_miri_cmdline(len: *mut usize) -> usize;
-    pub(super) fn kern_miri_memory_map_entry(
-        index: usize,
-        base: *mut usize,
-        len: *mut usize,
-        kind: *mut u32,
-    ) -> bool;
-    pub(super) fn kern_miri_device_entry(
-        index: usize,
-        base: *mut usize,
-        len: *mut usize,
-        line: *mut u32,
-        flags: *mut u32,
-    ) -> bool;
-
     // CPUs.
     fn kern_miri_current_cpu() -> usize;
-    fn kern_miri_cpu_count() -> usize;
     fn kern_miri_cpu_stop() -> !;
     pub(super) fn kern_miri_start_cpu(
         cpu: usize,
@@ -80,23 +63,15 @@ extern "Rust" {
     fn kern_miri_timer_set(deadline: u64);
 
     // Output and the end.
-    fn kern_miri_console_write(ptr: *const u8, len: usize);
     fn kern_miri_power_off(code: u32) -> !;
 
     // Page tables and accesses that may fault.
-    pub(super) fn kern_miri_get_root_page_table() -> usize;
     pub(super) fn kern_miri_set_root_page_table(paddr: usize);
     pub(super) fn kern_miri_tlb_flush_addr(vaddr: usize);
     pub(super) fn kern_miri_tlb_flush_all(global: bool);
     pub(super) fn kern_miri_copy(
         dst: *mut u8,
         src: *const u8,
-        len: usize,
-        fault: *mut [usize; 2],
-    ) -> usize;
-    pub(super) fn kern_miri_fill(
-        dst: *mut u8,
-        byte: u8,
         len: usize,
         fault: *mut [usize; 2],
     ) -> usize;
@@ -113,8 +88,6 @@ extern "Rust" {
     fn kern_miri_dealloc_pages(paddr: usize, page_count: usize);
     fn kern_miri_pool_born(ptr: *mut u8, size: usize, align: usize);
     fn kern_miri_pool_died(ptr: *mut u8, size: usize);
-    fn kern_miri_vmap_born(ptr: *mut u8, size: usize) -> *mut u8;
-    fn kern_miri_vmap_died(ptr: *mut u8);
     fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_object_died(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
     fn kern_miri_dma_map(daddr: usize, ptr: *mut u8, len: usize, dir: usize);
@@ -130,8 +103,7 @@ pub(crate) fn current_cpu() -> usize {
 
 /// The number of CPUs; they are numbered from 0.
 pub(crate) fn cpu_count() -> usize {
-    // SAFETY: the primitive has no preconditions.
-    unsafe { kern_miri_cpu_count() }
+    super::init::boot::BootInfo::get().cpus
 }
 
 /// Stops this CPU for good: no interrupt wakes it.
@@ -200,8 +172,7 @@ pub(crate) fn timer_set(deadline: u64) {
 
 /// Writes `bytes` to the machine's console.
 pub(crate) fn console_write(bytes: &[u8]) {
-    // SAFETY: the pointer and the length are those of a slice.
-    unsafe { kern_miri_console_write(bytes.as_ptr(), bytes.len()) }
+    super::init::boot::BootInfo::print(bytes)
 }
 
 /// Turns the machine off; `code` is what KMiri exits with (0: no failure).
@@ -247,12 +218,12 @@ pub(crate) fn pages_died(paddr: usize, page_count: usize) {
 /// it and through the frames' linear mapping alike; `vmap_died` before the
 /// range is unmapped ends it.
 pub(crate) fn vmap_born(vaddr: usize, size: usize) {
-    unsafe { kern_miri_vmap_born(vaddr as *mut u8, size) };
+    unsafe { kern_miri_pool_born(vaddr as *mut u8, size, crate::arch::MMArch::PAGE_SIZE) };
 }
 
 /// See [`vmap_born`].
-pub(crate) fn vmap_died(vaddr: usize) {
-    unsafe { kern_miri_vmap_died(vaddr as *mut u8) };
+pub(crate) fn vmap_died(vaddr: usize, size: usize) {
+    unsafe { kern_miri_pool_died(vaddr as *mut u8, size) };
 }
 
 /// Heap bookkeeping: the slab allocator, which runs unchanged, tells KMiri

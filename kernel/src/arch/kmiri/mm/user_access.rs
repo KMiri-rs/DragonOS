@@ -16,11 +16,15 @@
 use super::{
     super::primitives::{
         irq_disable, irq_enable, irq_is_enabled, kern_miri_atomic_cmpxchg_u32,
-        kern_miri_atomic_load_u32, kern_miri_copy, kern_miri_fill,
+        kern_miri_atomic_load_u32, kern_miri_copy,
     },
     fault::{kernel_page_fault, Fault},
 };
-use crate::{exception::extable::ExceptionTableEntry, mm::VirtAddr};
+use crate::{
+    arch::MMArch,
+    exception::extable::ExceptionTableEntry,
+    mm::{MemoryManagementArch, VirtAddr},
+};
 
 /// The instruction of each routine, with its exception table entry.
 ///
@@ -105,12 +109,22 @@ pub(super) unsafe fn copy(mut dst: *mut u8, mut src: *const u8, mut len: usize) 
 
 /// Sets `len` bytes to `value`; returns the number of bytes not set.
 pub(super) unsafe fn fill(mut dst: *mut u8, value: u8, mut len: usize) -> usize {
+    static ZEROS: [u8; MMArch::PAGE_SIZE] = [0; MMArch::PAGE_SIZE];
+    let other;
+    let page = if value == 0 {
+        &ZEROS
+    } else {
+        other = [value; MMArch::PAGE_SIZE];
+        &other
+    };
     loop {
         let mut fault = [0; 2];
-        let done = kern_miri_fill(dst, value, len, &mut fault);
+        let done = kern_miri_copy(dst, page.as_ptr(), len.min(page.len()), &mut fault);
         (dst, len) = (dst.wrapping_add(done), len - done);
-        if !matches!(after_access(&label::FILL, fault), Access::Again) {
-            return len;
+        match after_access(&label::FILL, fault) {
+            Access::Again => {}
+            Access::Done if len > 0 => {}
+            _ => return len,
         }
     }
 }
