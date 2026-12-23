@@ -32,7 +32,13 @@ sed -i 's/Utc::now()/chrono::DateTime::<Utc>::from_timestamp(0, 0).unwrap()/' "$
 sub '^printf-compat = { version = "=0\.3\.1"' 'printf-compat = { version = "=0.5.0"'
 sub '^x86_64 = "=0\.15\.2"' 'x86_64 = "=0.15.5"'
 sub '^unwinding = { version = "=0\.2\.8"' 'unwinding = { version = "=0.2.11"'
-printf '\n[[bin]]\nname = "kmiri"\npath = "%s/kmiri_main.rs"\n' "$HERE" >> "$DIR/Cargo.toml"
+cp "$HERE/kmiri_main.rs" "$DIR/"
+if [ -n "$KMIRI_USER_PROGRAM" ]; then
+    # The user program is the crate in this directory.
+    sed -i "/^\[dependencies\]$/a kmiri-user-program = { path = \"$KMIRI_USER_PROGRAM\" }" "$DIR/Cargo.toml"
+    printf '\nextern crate kmiri_user_program;\n' >> "$DIR/kmiri_main.rs"
+fi
+printf '\n[[bin]]\nname = "kmiri"\npath = "kmiri_main.rs"\n' >> "$DIR/Cargo.toml"
 printf '\n[patch.crates-io]\nuuid = { path = "uuid" }\n' >> "$DIR/Cargo.toml"
 mkdir -p "$DIR/uuid/src"
 printf '[package]\nname = "uuid"\nversion = "0.8.2"\nedition = "2021"\n\n[features]\nv4 = []\n' > "$DIR/uuid/Cargo.toml"

@@ -18,6 +18,8 @@ behavior in kernel code is reported where it happens.
   in user mode (below).
 - `kmiri-user-smp.toml` with `user-smp.steps.toml`: user mode on two CPUs at
   once (below).
+- `kmiri-program.toml`: `kmiri-smp.toml` with 256 MiB, for a user program that is
+  a Rust function (below).
 - `init.c`: the same user program for a native run, where it prints what each
   system call returned.
 - `run.sh`: builds the initramfs (or the disk image) and runs the kernel
@@ -135,6 +137,15 @@ makes a pipe, forks, reads what the child wrote to it and waits for the child
 returns what it returns natively but for the pid of the child (the machines
 differ in how many tasks the kernel has started by then), with a
 copy-on-write fault at the first write of each to the page they share.
+
+A user program can also be a Rust function, which KMiri interprets as user code
+(`shims/kmiri_user_flow.rs` in KMiri). `KMIRI_USER_PROGRAM` names the directory
+of its crate, which defines `kmiri_user_program`; the library to write one with
+and programs are in KMiri-rs (`user-programs/`):
+
+```
+KMIRI_USER_PROGRAM=<crate> tools/kmiri/run.sh tools/kmiri/kmiri-program.toml
+```
 
 `kmiri-user-irq.toml` (`run.sh tools/kmiri/kmiri-user-irq.toml`) checks
 that an interrupt that arrives in user mode right after another one enters

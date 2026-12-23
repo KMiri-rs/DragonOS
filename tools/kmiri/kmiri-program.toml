@@ -1,0 +1,222 @@
+# DragonOS under KMiri: the machine for a user program that is a Rust function
+# (README.md): kmiri-smp.toml with 256 MiB, of which the last 4 MiB are reserved.
+page_table = true
+# The kernel command line (QEMU -append), as tools/run-qemu.sh makes it for a
+# nographic run: the console is /dev/hvc0, the virtio console below.
+cmdline = "console=/dev/hvc0"
+kernel_code_in_linear_map = true
+total_mem_size = 0x1000_0000
+
+[irq]
+tick_interval_basic_blocks = 0
+inject_at_basic_blocks = []
+random_injection_rate = 0.0
+random_seed = 0
+trace = false
+
+# Every CPU caches the translations it uses.
+[tlb]
+
+# The console of the native machine (tools/run-qemu.sh: -device virtio-serial
+# -device virtconsole).
+[[virtio_console]]
+base_addr = 0x1000_1000
+irq = 1
+
+# The exception table, which the link script of every native architecture
+# keeps: the entries of the accesses to user memory that may fault
+# (kernel/src/arch/kmiri/mm/user_access.rs).
+[[link_section]]
+name = "__ex_table"
+start = "__start___ex_table"
+end = "__stop___ex_table"
+
+# The linkme distributed slices: KMiri plays the linker (link.lds keeps them).
+[[link_section]]
+name = "linkme_CASTERS"
+start = "__start_linkme_CASTERS"
+end = "__stop_linkme_CASTERS"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_ARG"
+start = "__start_linkme_KCMDLINE_PARAM_ARG"
+end = "__stop_linkme_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkme_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkme_KCMDLINE_PARAM_KV"
+start = "__start_linkme_KCMDLINE_PARAM_KV"
+end = "__stop_linkme_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkme_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkme_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkme_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkme_INITCALL_PURE"
+start = "__start_linkme_INITCALL_PURE"
+end = "__stop_linkme_INITCALL_PURE"
+
+[[link_section]]
+name = "linkme_INITCALL_CORE"
+start = "__start_linkme_INITCALL_CORE"
+end = "__stop_linkme_INITCALL_CORE"
+
+[[link_section]]
+name = "linkme_INITCALL_POSTCORE"
+start = "__start_linkme_INITCALL_POSTCORE"
+end = "__stop_linkme_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkme_INITCALL_ARCH"
+start = "__start_linkme_INITCALL_ARCH"
+end = "__stop_linkme_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkme_INITCALL_SUBSYS"
+start = "__start_linkme_INITCALL_SUBSYS"
+end = "__stop_linkme_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkme_INITCALL_FS"
+start = "__start_linkme_INITCALL_FS"
+end = "__stop_linkme_INITCALL_FS"
+
+[[link_section]]
+name = "linkme_INITCALL_ROOTFS"
+start = "__start_linkme_INITCALL_ROOTFS"
+end = "__stop_linkme_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkme_INITCALL_DEVICE"
+start = "__start_linkme_INITCALL_DEVICE"
+end = "__stop_linkme_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkme_INITCALL_LATE"
+start = "__start_linkme_INITCALL_LATE"
+end = "__stop_linkme_INITCALL_LATE"
+
+[[link_section]]
+name = "linkme_FSMAKER"
+start = "__start_linkme_FSMAKER"
+end = "__stop_linkme_FSMAKER"
+
+# linkme's duplicate-declaration check reads its own section (one usize per declaration).
+[[link_section]]
+name = "linkm2_CASTERS"
+start = "__start_linkm2_CASTERS"
+end = "__stop_linkm2_CASTERS"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_ARG"
+start = "__start_linkm2_KCMDLINE_PARAM_ARG"
+end = "__stop_linkm2_KCMDLINE_PARAM_ARG"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_EARLY_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_EARLY_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_EARLY_KV"
+
+[[link_section]]
+name = "linkm2_KCMDLINE_PARAM_KV"
+start = "__start_linkm2_KCMDLINE_PARAM_KV"
+end = "__stop_linkm2_KCMDLINE_PARAM_KV"
+
+[[link_section]]
+name = "linkm2_PLATFORM_DEVICE_INITIALIZER"
+start = "__start_linkm2_PLATFORM_DEVICE_INITIALIZER"
+end = "__stop_linkm2_PLATFORM_DEVICE_INITIALIZER"
+
+[[link_section]]
+name = "linkm2_INITCALL_PURE"
+start = "__start_linkm2_INITCALL_PURE"
+end = "__stop_linkm2_INITCALL_PURE"
+
+[[link_section]]
+name = "linkm2_INITCALL_CORE"
+start = "__start_linkm2_INITCALL_CORE"
+end = "__stop_linkm2_INITCALL_CORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_POSTCORE"
+start = "__start_linkm2_INITCALL_POSTCORE"
+end = "__stop_linkm2_INITCALL_POSTCORE"
+
+[[link_section]]
+name = "linkm2_INITCALL_ARCH"
+start = "__start_linkm2_INITCALL_ARCH"
+end = "__stop_linkm2_INITCALL_ARCH"
+
+[[link_section]]
+name = "linkm2_INITCALL_SUBSYS"
+start = "__start_linkm2_INITCALL_SUBSYS"
+end = "__stop_linkm2_INITCALL_SUBSYS"
+
+[[link_section]]
+name = "linkm2_INITCALL_FS"
+start = "__start_linkm2_INITCALL_FS"
+end = "__stop_linkm2_INITCALL_FS"
+
+[[link_section]]
+name = "linkm2_INITCALL_ROOTFS"
+start = "__start_linkm2_INITCALL_ROOTFS"
+end = "__stop_linkm2_INITCALL_ROOTFS"
+
+[[link_section]]
+name = "linkm2_INITCALL_DEVICE"
+start = "__start_linkm2_INITCALL_DEVICE"
+end = "__stop_linkm2_INITCALL_DEVICE"
+
+[[link_section]]
+name = "linkm2_INITCALL_LATE"
+start = "__start_linkm2_INITCALL_LATE"
+end = "__stop_linkm2_INITCALL_LATE"
+
+[[link_section]]
+name = "linkm2_FSMAKER"
+start = "__start_linkm2_FSMAKER"
+end = "__stop_linkm2_FSMAKER"
+
+[[link_section]]
+name = "__static_keys"
+start = "__start___static_keys"
+end = "__stop___static_keys"
+
+[[link_section]]
+name = ".syscall_table"
+start = "_syscall_table"
+end = "_esyscall_table"
+
+# Tracepoint metadata (`#[link_section = ".tracepoint"]`), between the
+# linker-script symbols `_tracepoint` and `_etracepoint` (declared as fns).
+[[link_section]]
+name = ".tracepoint"
+start = "_tracepoint"
+end = "_etracepoint"
+
+# The user program is the crate that `KMIRI_USER_PROGRAM` names (README.md). The
+# stacks of its processes and threads lie in the last 4 MiB, which the kernel
+# does not get.
+[[memory_map]]
+base = 0
+len = 0x0fc00000
+kind = "usable"
+
+[[memory_map]]
+base = 0x0fc00000
+len = 0x00400000
+kind = "reserved"
+
+# Two CPUs, as natively by default (tools/run-qemu.sh: -smp 2). KMiri switches
+# between them where one spins or halts, and at the end of a basic block with
+# probability switch_rate (KMiri's default).
+[smp]
+num_cpus = 2
+switch_rate = 0.01
+seed = 0
