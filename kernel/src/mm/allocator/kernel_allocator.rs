@@ -3,7 +3,7 @@ use klog_types::{AllocLogItem, LogSource};
 use crate::{
     arch::mm::LockedFrameAllocator,
     debug::klog::mm::mm_debug_log,
-    mm::{MMArch, MemoryManagementArch, VirtAddr},
+    mm::{memory_hooks, MMArch, MemoryManagementArch, VirtAddr},
 };
 
 use core::{
@@ -120,10 +120,7 @@ impl KernelAllocator {
                 .unwrap_or_default()
         } else {
             let pointer = slab::allocate(layout, no_retry);
-            // KMiri bookkeeping: the block the slab handed out is an object.
-            #[cfg(miri)]
-            let pointer = crate::arch::kmiri::object_born(pointer, layout);
-            pointer
+            memory_hooks::object_allocated(pointer, layout.size(), layout.align())
         };
         if zeroed && !pointer.is_null() {
             core::ptr::write_bytes(pointer, 0, layout.size());
@@ -202,9 +199,7 @@ impl LocalAlloc for KernelAllocator {
         if allocator_select_condition(layout) {
             self.dealloc_large(ptr, layout)
         } else {
-            // KMiri bookkeeping: the object goes back to the slab.
-            #[cfg(miri)]
-            let ptr = crate::arch::kmiri::object_died(ptr, layout);
+            let ptr = memory_hooks::object_freed(ptr, Some((layout.size(), layout.align())));
             let mut guard = SLABALLOCATOR.lock_irqsave();
             if let Some(ref mut slab) = *guard {
                 slab.deallocate(ptr, layout).unwrap()

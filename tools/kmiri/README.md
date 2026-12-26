@@ -42,9 +42,9 @@ touches its hardware, `cfg(miri)` turns it off, and the kernel takes the branch
 it has for its other architectures. `x86_64_names.rs` has the few names of
 `arch::x86_64` that the rest of the kernel calls. Besides, `cfg(miri)` marks,
 outside the arch layer, the KMiri entry (`kmiri_entry` in `src/lib.rs`, which
-`kmiri_main.rs` here calls), the allocators telling KMiri which memory they
-hand out, the virtio HAL telling it which memory it hands to devices for DMA,
-the early and emergency log, which goes to KMiri's console, ptrace and seccomp
+`kmiri_main.rs` here calls), the choice of the memory hooks
+(`mm/memory_hooks.rs`), by which the allocators tell KMiri which memory they
+hand out and the virtio HAL which memory it hands to devices for DMA, the early and emergency log, which goes to KMiri's console, ptrace and seccomp
 reading the registers of a user program, the kernel stack size, the static keys
 and the futex accesses to user memory.
 Changes without `cfg(miri)` apply to the native build as well
