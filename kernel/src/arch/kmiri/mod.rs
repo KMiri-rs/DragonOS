@@ -8,7 +8,8 @@
 //! virtio-mmio devices.
 //!
 //! What the kernel's own code does is not here: its allocators, scheduler and
-//! page table code run as they are.
+//! page table code run as they are. The allocators and the virtio driver call
+//! hooks ([`memory_hooks`]), by which KMiri checks the accesses to memory.
 
 pub mod asm;
 pub mod cpu;
@@ -19,6 +20,7 @@ pub mod interrupt;
 pub mod ipc;
 pub mod kexec;
 pub mod kprobe;
+pub(crate) mod memory_hooks;
 pub mod mm;
 pub mod msi;
 mod pci;
@@ -43,12 +45,8 @@ pub use self::{
     x86_64_names::driver,
 };
 
-/// The bookkeeping calls of the kernel's allocators and of its virtio driver,
-/// and the console.
-pub(crate) use self::primitives::{
-    console_write, dma_map, dma_unmap, object_born, object_died, pages_born, pages_died, vmap_born,
-    vmap_died,
-};
+/// The console.
+pub(crate) use self::primitives::console_write;
 
 pub fn panic_pre_work() {}
 pub fn panic_post_work() {}

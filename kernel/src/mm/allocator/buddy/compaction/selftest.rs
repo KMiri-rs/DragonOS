@@ -81,8 +81,7 @@ unsafe fn empty(backing: PhysAddr) -> BuddyAllocator<MMArch> {
     }
     let free_index = super::super::free_index::FreeIndex::<MMArch>::fixture(&merged).unwrap();
     BuddyAllocator {
-        #[cfg(miri)]
-        kmiri_tracked: false,
+        tracked: crate::mm::memory_hooks::Tracked::NO,
         free_index,
         dma32_free_area: [PhysAddr::new(0); super::super::BUDDY_ORDER_COUNT],
         normal_free_area: [PhysAddr::new(0); super::super::BUDDY_ORDER_COUNT],

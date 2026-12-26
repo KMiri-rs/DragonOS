@@ -26,6 +26,7 @@ use crate::{
             page_frame::{FrameAllocator, PageFrameCount},
         },
         kernel_mapper::KernelMapper,
+        memory_hooks::{self, Tracked},
         page::{CreatedPageTable, EntryFlags},
         tlb::flush_tlb_kernel_range,
         MemoryManagementArch, PhysAddr, VirtAddr,
@@ -402,9 +403,8 @@ pub(crate) struct AllocationRecord {
     next_retired: usize,
     #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
     teardown_observer: Option<Arc<crate::mm::tlb::selftest::Observer>>,
-    /// KMiri bookkeeping: the mapped range was announced (`vmap_born`).
-    #[cfg(miri)]
-    kmiri_vmap: bool,
+    /// Whether the memory hooks were told of the range: it is mapped as a whole.
+    tracked: Tracked,
 }
 
 /// Explicit owner; its handle needs no header in the mapped allocation.
@@ -697,8 +697,7 @@ fn allocate_record(
             next_retired: 0,
             #[cfg(all(feature = "mm_selftest", target_arch = "x86_64"))]
             teardown_observer: None,
-            #[cfg(miri)]
-            kmiri_vmap: false,
+            tracked: Tracked::NO,
         })
     }?;
     // The guard also retires partial mappings on every fallible exit below.
@@ -807,11 +806,14 @@ fn allocate_record(
             raced_with_table_retirement,
         );
     }
-    // KMiri bookkeeping: the mapped pages are one block from now on.
-    #[cfg(miri)]
-    {
-        crate::arch::kmiri::vmap_born(result.mapped_start().data(), plan.pages * MMArch::PAGE_SIZE);
-        result.kmiri_vmap = true;
+    // The mapped pages are one block from now on.
+    result.tracked = Tracked::YES;
+    if result.tracked.get() {
+        memory_hooks::block_created(
+            result.mapped_start().data() as *mut u8,
+            plan.pages * MMArch::PAGE_SIZE,
+            MMArch::PAGE_SIZE,
+        );
     }
     Ok(result.record.take().unwrap())
 }
@@ -914,11 +916,10 @@ fn destroy(mut record: Box<AllocationRecord>) {
         task_context(),
         "raw vmalloc retirement requires task context"
     );
-    // KMiri bookkeeping: the block ends before its pages are unmapped.
-    #[cfg(miri)]
-    if record.kmiri_vmap {
-        crate::arch::kmiri::vmap_died(
-            record.mapped_start().data(),
+    // The block ends before its pages are unmapped.
+    if record.tracked.get() {
+        memory_hooks::block_destroyed(
+            record.mapped_start().data() as *mut u8,
             record.pages * MMArch::PAGE_SIZE,
         );
     }

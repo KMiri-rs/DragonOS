@@ -4,14 +4,8 @@
 //! tables, contexts, one timer per CPU, inter-processor interrupts, numbered
 //! device interrupt lines and virtio-mmio devices. Everything in this
 //! directory is written on these functions; the names say what they do on
-//! that machine.
-//!
-//! The second half is bookkeeping: the kernel's own allocators run unchanged
-//! and tell KMiri what they hand out and take back. The calls outside the
-//! arch layer (`mm/allocator`, `mm/vmalloc.rs`, and the virtio HAL,
-//! `driver/virtio/virtio_impl.rs`) are the only `cfg(miri)` code there besides
-//! the kernel stack size and the entry.
-use crate::mm::MemoryManagementArch;
+//! that machine. The primitives by which KMiri learns what memory is used for
+//! are in `memory_hooks.rs`.
 
 /// Where a user program goes on. The kernel sets it, and `user_step` moves it on.
 #[repr(C)]
@@ -98,16 +92,6 @@ extern "Rust" {
         new: u32,
         fault: *mut [usize; 2],
     ) -> u32;
-
-    // Bookkeeping.
-    fn kern_miri_alloc_pages(paddr: usize, page_count: usize);
-    fn kern_miri_dealloc_pages(paddr: usize, page_count: usize);
-    fn kern_miri_pool_born(ptr: *mut u8, size: usize, align: usize);
-    fn kern_miri_pool_died(ptr: *mut u8, size: usize);
-    fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
-    fn kern_miri_object_died(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
-    fn kern_miri_dma_map(daddr: usize, ptr: *mut u8, len: usize, dir: usize);
-    fn kern_miri_dma_unmap(daddr: usize, len: usize);
 }
 
 /// The number of the CPU that runs this.
@@ -195,99 +179,4 @@ pub(crate) fn console_write(bytes: &[u8]) {
 pub(crate) fn power_off(code: u32) -> ! {
     // SAFETY: the primitive has no preconditions.
     unsafe { kern_miri_power_off(code) }
-}
-
-/// Page-frame bookkeeping: the kernel's own frame allocators tell KMiri which
-/// physical pages they hand out (`pages_born`) and take back (`pages_died`).
-/// The allocators themselves run unchanged. KMiri backs exactly the pages in
-/// use, and the block handed out is one pool at its address in the linear
-/// mapping, which the kernel reaches through integer addresses (`PhysAddr`), as
-/// natively. An access to a free page, or past the end of the block, is
-/// reported. The slab allocator hands out objects from such blocks
-/// (`object_born`).
-pub(crate) fn pages_born(paddr: usize, page_count: usize) {
-    let size = page_count * crate::arch::MMArch::PAGE_SIZE;
-    let vaddr = paddr + crate::arch::MMArch::PHYS_OFFSET;
-    unsafe {
-        kern_miri_alloc_pages(paddr, page_count);
-        kern_miri_pool_born(vaddr as *mut u8, size, crate::arch::MMArch::PAGE_SIZE);
-    }
-}
-
-/// See [`pages_born`].
-pub(crate) fn pages_died(paddr: usize, page_count: usize) {
-    let vaddr = paddr + crate::arch::MMArch::PHYS_OFFSET;
-    unsafe {
-        // A whole block or a part of one: the allocator takes a block back in
-        // parts (eight pages page by page), and several blocks at once.
-        kern_miri_pool_died(
-            vaddr as *mut u8,
-            page_count * crate::arch::MMArch::PAGE_SIZE,
-        );
-        kern_miri_dealloc_pages(paddr, page_count);
-    }
-}
-
-/// vmalloc bookkeeping: `size` bytes at `vaddr` are mapped, page by page, to
-/// frames of the page allocator that need not follow each other in physical
-/// memory (`mm/vmalloc.rs`). KMiri makes the range one block, reached through
-/// it and through the frames' linear mapping alike; `vmap_died` before the
-/// range is unmapped ends it.
-pub(crate) fn vmap_born(vaddr: usize, size: usize) {
-    unsafe { kern_miri_pool_born(vaddr as *mut u8, size, crate::arch::MMArch::PAGE_SIZE) };
-}
-
-/// See [`vmap_born`].
-pub(crate) fn vmap_died(vaddr: usize, size: usize) {
-    unsafe { kern_miri_pool_died(vaddr as *mut u8, size) };
-}
-
-/// Heap bookkeeping: the slab allocator, which runs unchanged, tells KMiri
-/// which blocks of its pages it hands out (`object_born`) and takes back
-/// (`object_died`). Each block is an object of its own, of exactly the size
-/// asked for: an access past its end or after it was freed is reported, and
-/// the allocator's references to its pages do not alias the objects in them.
-/// Returns the pointer for the caller, to the object.
-pub(crate) fn object_born(ptr: *mut u8, layout: core::alloc::Layout) -> *mut u8 {
-    if ptr.is_null() {
-        return ptr;
-    }
-    unsafe { kern_miri_object_born(ptr, layout.size(), layout.align()) }
-}
-
-/// See [`object_born`]. Returns the pointer for the allocator, which only
-/// carries the address.
-pub(crate) fn object_died(ptr: *mut u8, layout: core::alloc::Layout) -> *mut u8 {
-    if ptr.is_null() {
-        return ptr;
-    }
-    unsafe { kern_miri_object_died(ptr, layout.size(), layout.align()) }
-}
-
-/// DMA bookkeeping: the kernel hands the `len` bytes at `ptr`, which devices
-/// see at `daddr` (the physical address: there is no address translation for
-/// devices), to devices (`dma_map`), and takes them back (`dma_unmap`, with the
-/// same `daddr` and `len`). The calls are where the virtio HAL hands memory to
-/// a device and takes it back (`driver/virtio/virtio_impl.rs`). A device access
-/// to memory that is not handed to devices, or against the direction, is
-/// reported.
-pub(crate) fn dma_map(
-    daddr: usize,
-    ptr: *mut u8,
-    len: usize,
-    direction: crate::mm::dma::DmaDirection,
-) {
-    use crate::mm::dma::DmaDirection;
-    // KMiri's directions: 0 the device reads, 1 it writes, 2 both.
-    let direction = match direction {
-        DmaDirection::ToDevice => 0,
-        DmaDirection::FromDevice => 1,
-        DmaDirection::Bidirectional => 2,
-    };
-    unsafe { kern_miri_dma_map(daddr, ptr, len, direction) };
-}
-
-/// See [`dma_map`].
-pub(crate) fn dma_unmap(daddr: usize, len: usize) {
-    unsafe { kern_miri_dma_unmap(daddr, len) };
 }
