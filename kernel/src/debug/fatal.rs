@@ -53,7 +53,7 @@ pub(crate) fn halt_current_cpu() -> ! {
             core::arch::asm!("hlt", options(nomem, nostack))
         };
         #[cfg(miri)]
-        crate::arch::primitives::cpu_stop();
+        crate::arch::cpu_stop();
         #[cfg(any(not(target_arch = "x86_64"), feature = "pvm"))]
         core::hint::spin_loop();
     }
@@ -82,7 +82,7 @@ fn report_bytes(bytes: &[u8]) {
 
 #[cfg(miri)]
 fn report_bytes(bytes: &[u8]) {
-    crate::arch::kmiri::console_write(bytes);
+    crate::arch::console_write(bytes);
 }
 
 #[cfg(not(target_arch = "x86_64"))]

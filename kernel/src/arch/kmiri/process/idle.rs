@@ -2,8 +2,9 @@ use core::hint::spin_loop;
 
 use log::error;
 
+use super::super::primitives;
 use crate::{
-    arch::{primitives, CurrentIrqArch},
+    arch::CurrentIrqArch,
     exception::InterruptArch,
     process::{ProcessFlags, ProcessManager},
     sched::{SchedMode, __schedule},

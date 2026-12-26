@@ -34,7 +34,7 @@ pub(crate) fn report(arguments: fmt::Arguments<'_>) {
     #[cfg(target_arch = "riscv64")]
     crate::arch::driver::sbi::console_putstr(record.as_bytes());
     #[cfg(miri)]
-    crate::arch::kmiri::console_write(record.as_bytes());
+    crate::arch::console_write(record.as_bytes());
     // LoongArch's existing UART polls without a deadline. Preserve the fallible
     // kmsg record there instead of making OOM recovery wait indefinitely.
 }

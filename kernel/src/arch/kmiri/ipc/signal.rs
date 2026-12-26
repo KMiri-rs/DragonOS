@@ -21,13 +21,9 @@ use defer::defer;
 use log::error;
 use system_error::SystemError;
 
+use super::super::primitives::{UserEntry, UserPosition};
 use crate::{
-    arch::{
-        interrupt::TrapFrame,
-        primitives::{UserEntry, UserPosition},
-        syscall::nr::SYS_RESTART_SYSCALL,
-        CurrentIrqArch, MMArch,
-    },
+    arch::{interrupt::TrapFrame, syscall::nr::SYS_RESTART_SYSCALL, CurrentIrqArch, MMArch},
     exception::InterruptArch,
     ipc::{
         kill::send_signal_to_pid,
