@@ -2,8 +2,9 @@
 //! message in the bits of the CPU it goes to.
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use super::super::primitives;
 use crate::{
-    arch::{primitives, process::stop_this_cpu},
+    arch::process::stop_this_cpu,
     exception::{
         ipi::{FlushTLBIpiHandler, IpiKind, IpiTarget, KickCpuIpiHandler},
         irqdesc::IrqHandler,

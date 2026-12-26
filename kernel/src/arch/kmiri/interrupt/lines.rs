@@ -5,7 +5,6 @@ use alloc::{string::ToString, sync::Arc};
 use system_error::SystemError;
 
 use crate::{
-    arch::primitives::{irq_line_ack, irq_line_set_masked},
     exception::{
         handle::fast_eoi_irq_handler,
         irqchip::{IrqChip, IrqChipFlags, IrqChipSetMaskResult},
@@ -18,7 +17,10 @@ use crate::{
     smp::cpu::smp_cpu_manager,
 };
 
-use super::{KmiriInterruptArch, TrapFrame};
+use super::{
+    super::primitives::{irq_line_ack, irq_line_set_masked},
+    KmiriInterruptArch, TrapFrame,
+};
 
 /// The number of lines the kernel has descriptors for.
 pub(super) const LINES: u32 = 256;

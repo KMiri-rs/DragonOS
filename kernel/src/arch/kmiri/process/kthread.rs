@@ -1,9 +1,10 @@
 use alloc::sync::Arc;
 use system_error::SystemError;
 
+use super::super::primitives;
 use crate::libs::cpumask::CpuMask;
 use crate::{
-    arch::{interrupt::TrapFrame, primitives},
+    arch::interrupt::TrapFrame,
     process::{
         fork::{CloneFlags, KernelCloneArgs},
         kthread::{kernel_thread_bootstrap_stage2, KernelThreadCreateInfo, KernelThreadMechanism},

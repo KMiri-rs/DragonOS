@@ -581,7 +581,7 @@ pub fn send_to_default_serial8250_port(s: &[u8]) {
 
     // Under KMiri the console is a call to it.
     #[cfg(miri)]
-    crate::arch::kmiri::console_write(s);
+    crate::arch::console_write(s);
 
     #[cfg(target_arch = "loongarch64")]
     {

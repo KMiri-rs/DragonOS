@@ -51,10 +51,10 @@ fn park_failed_ap() -> ! {
     loop {
         unsafe { x86::halt() };
     }
-    // KMiri: the arch layer's `hlt`.
+    // The arch layer's `hlt`.
     #[cfg(all(target_arch = "x86_64", miri))]
     loop {
-        crate::arch::primitives::cpu_stop();
+        crate::arch::cpu_stop();
     }
 
     #[cfg(target_arch = "riscv64")]

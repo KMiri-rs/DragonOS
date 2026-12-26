@@ -25,7 +25,7 @@ pub mod mm;
 pub mod msi;
 mod pci;
 mod port;
-pub(crate) mod primitives;
+mod primitives;
 pub mod process;
 pub mod rand;
 pub mod reboot;
@@ -45,8 +45,9 @@ pub use self::{
     x86_64_names::driver,
 };
 
-/// The console.
-pub(crate) use self::primitives::console_write;
+/// The console and the stop of a CPU, for the kernel code that has a branch for
+/// each architecture.
+pub(crate) use self::primitives::{console_write, cpu_stop};
 
 pub fn panic_pre_work() {}
 pub fn panic_post_work() {}

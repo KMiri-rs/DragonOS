@@ -168,7 +168,7 @@ pub fn emergency_print_noalloc(s: &str) {
 /// Under KMiri the console is a call to it.
 #[cfg(miri)]
 pub fn emergency_print_noalloc(s: &str) {
-    crate::arch::kmiri::console_write(s.as_bytes());
+    crate::arch::console_write(s.as_bytes());
 }
 
 /// 零分配地输出一个 u64 的十六进制表示（`0x` 前缀，小写）。
