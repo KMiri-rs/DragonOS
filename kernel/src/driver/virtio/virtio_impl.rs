@@ -1,8 +1,18 @@
 use crate::arch::MMArch;
 use crate::mm::dma::{dma_alloc_pages_raw, dma_dealloc_pages_raw, DmaAllocOptions, DmaDirection};
-use crate::mm::{memory_hooks, MemoryManagementArch, PhysAddr, VirtAddr};
+use crate::mm::{MemoryManagementArch, PhysAddr, VirtAddr};
 use core::ptr::NonNull;
 use virtio_drivers::{BufferDirection, Hal};
+
+// The KMiri ABI numbers directions from the driver's point of view.
+#[cfg(miri)]
+fn dma_direction_code(direction: DmaDirection) -> usize {
+    match direction {
+        DmaDirection::ToDevice => 0,
+        DmaDirection::FromDevice => 1,
+        DmaDirection::Bidirectional => 2,
+    }
+}
 
 pub struct HalImpl;
 unsafe impl Hal for HalImpl {
@@ -24,8 +34,16 @@ unsafe impl Hal for HalImpl {
             ..Default::default()
         };
         let (paddr, vaddr) = dma_alloc_pages_raw(pages, options);
-        // The pages are handed to the device.
-        memory_hooks::dma_mapped(paddr, vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        #[cfg(miri)]
+        // SAFETY: The pages are handed to the device.
+        unsafe {
+            crate::arch::kern_miri_dma_map(
+                paddr,
+                vaddr.as_ptr(),
+                pages * MMArch::PAGE_SIZE,
+                dma_direction_code(direction),
+            );
+        }
         (paddr, vaddr)
     }
     /// @brief 释放用于DMA的内存页
@@ -36,8 +54,11 @@ unsafe impl Hal for HalImpl {
         vaddr: NonNull<u8>,
         pages: usize,
     ) -> i32 {
-        // The device gives the pages back.
-        memory_hooks::dma_unmapped(paddr, pages * MMArch::PAGE_SIZE);
+        #[cfg(miri)]
+        // SAFETY: The device gives the pages back.
+        unsafe {
+            crate::arch::kern_miri_dma_unmap(paddr, pages * MMArch::PAGE_SIZE);
+        }
         dma_dealloc_pages_raw(paddr, vaddr, pages)
     }
     /// @brief mmio物理地址转换为虚拟地址，不需要使用
@@ -72,8 +93,16 @@ unsafe impl Hal for HalImpl {
         };
         // This is the fixed direct map, not a translation of arbitrary vmalloc pages.
         if let Some(paddr) = MMArch::virt_2_phys(VirtAddr::new(buf_ptr as usize)) {
-            // The buffer is handed to the device.
-            memory_hooks::dma_mapped(paddr.data(), buf_ptr, buf_len, direction);
+            #[cfg(miri)]
+            // SAFETY: The buffer is handed to the device.
+            unsafe {
+                crate::arch::kern_miri_dma_map(
+                    paddr.data(),
+                    buf_ptr,
+                    buf_len,
+                    dma_direction_code(direction),
+                );
+            }
             return Ok(paddr.data());
         }
         let pages = buf_len.div_ceil(MMArch::PAGE_SIZE);
@@ -92,8 +121,16 @@ unsafe impl Hal for HalImpl {
         ) {
             core::ptr::copy_nonoverlapping(buf_ptr, bounce_vaddr.as_ptr(), buf_len);
         }
-        // The bounce buffer is handed to the device.
-        memory_hooks::dma_mapped(paddr, bounce_vaddr.as_ptr(), buf_len, direction);
+        #[cfg(miri)]
+        // SAFETY: The bounce buffer is handed to the device.
+        unsafe {
+            crate::arch::kern_miri_dma_map(
+                paddr,
+                bounce_vaddr.as_ptr(),
+                buf_len,
+                dma_direction_code(direction),
+            );
+        }
         Ok(paddr)
     }
 
@@ -118,15 +155,21 @@ impl HalImpl {
     ) {
         let original = buffer.as_ptr() as *mut u8;
         if MMArch::virt_2_phys(VirtAddr::new(original as usize)).is_some() {
-            // The device gives the buffer back.
-            memory_hooks::dma_unmapped(paddr, buffer.len());
+            #[cfg(miri)]
+            // SAFETY: The device gives the buffer back.
+            unsafe {
+                crate::arch::kern_miri_dma_unmap(paddr, buffer.len());
+            }
             return;
         }
         let bounce = MMArch::phys_2_virt(PhysAddr::new(paddr))
             .expect("raw DMA allocation must be direct mapped");
         let bounce = NonNull::new(bounce.as_ptr::<u8>()).expect("raw DMA allocation is non-null");
-        // The device gives the bounce buffer back.
-        memory_hooks::dma_unmapped(paddr, buffer.len());
+        #[cfg(miri)]
+        // SAFETY: The device gives the bounce buffer back.
+        unsafe {
+            crate::arch::kern_miri_dma_unmap(paddr, buffer.len());
+        }
         if copy_back
             && matches!(
                 direction,
@@ -170,8 +213,16 @@ unsafe impl Hal for VirtioQueueHal {
             },
         )
         .map_err(|_| virtio_drivers::Error::DmaError)?;
-        // The pages are handed to the device.
-        memory_hooks::dma_mapped(paddr, vaddr.as_ptr(), pages * MMArch::PAGE_SIZE, direction);
+        #[cfg(miri)]
+        // SAFETY: The pages are handed to the device.
+        unsafe {
+            crate::arch::kern_miri_dma_map(
+                paddr,
+                vaddr.as_ptr(),
+                pages * MMArch::PAGE_SIZE,
+                dma_direction_code(direction),
+            );
+        }
         Ok((paddr, vaddr))
     }
 

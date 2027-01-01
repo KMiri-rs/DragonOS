@@ -21,10 +21,7 @@ use crate::mm::allocator::page_frame::{
 use crate::mm::allocator::page_frame::{
     FrameAllocator, FramePlacement, PageFrameCount, PageFrameUsage,
 };
-use crate::mm::{
-    memory_hooks::{self, Tracked},
-    MemoryManagementArch, PhysAddr, PhysMemoryArea, VirtAddr,
-};
+use crate::mm::{MemoryManagementArch, PhysAddr, PhysMemoryArea, VirtAddr};
 
 use core::cmp::min;
 use core::fmt::Debug;
@@ -215,10 +212,10 @@ impl<A> PageList<A> {
 #[repr(C)]
 #[derive(Debug)]
 pub struct BuddyAllocator<A> {
-    /// The system's allocator calls the memory hooks for the pages that it
-    /// hands out. An allocator that a selftest builds over a block it owns
-    /// does not: it hands out parts of that block, which stays one block.
-    tracked: Tracked,
+    /// Only the system allocator hands out frames. A selftest allocator
+    /// subdivides a block it already owns and must not register it again.
+    #[cfg(miri)]
+    kmiri_tracked: bool,
     free_index: FreeIndex<A>,
     movable_free_area: [[PhysAddr; LOW_ORDERS]; 2],
     movable_blocks: [[usize; LOW_ORDERS]; 2],
@@ -293,7 +290,8 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
             &areas,
         )?;
         Some(Self {
-            tracked: Tracked::NO,
+            #[cfg(miri)]
+            kmiri_tracked: false,
             dma32_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
             normal_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
             movable_free_area: [[PhysAddr::new(0); LOW_ORDERS]; 2],
@@ -561,8 +559,15 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
     ) -> (PhysAddr, PageFrameCount) {
         let zone = Self::zone_for(physical, MIN_ORDER);
         assert!(self.zone_free(zone) >= self.floor(zone, level));
-        if self.tracked.get() {
-            memory_hooks::frames_allocated(physical.data(), count.data());
+        #[cfg(miri)]
+        if self.kmiri_tracked {
+            let ptr = (physical.data() + A::PHYS_OFFSET) as *mut u8;
+            // SAFETY: These frames have just left the free list. Their linear
+            // mapping forms a single block, even for a multi-page request.
+            unsafe {
+                crate::arch::kern_miri_alloc_pages(physical.data(), count.data());
+                crate::arch::kern_miri_pool_born(ptr, count.data() * A::PAGE_SIZE, A::PAGE_SIZE);
+            }
         }
         (physical, count)
     }
@@ -655,7 +660,8 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
             remain_areas,
         )?;
         let mut allocator = Self {
-            tracked: Tracked::YES,
+            #[cfg(miri)]
+            kmiri_tracked: true,
             dma32_free_area,
             normal_free_area,
             movable_free_area: [[PhysAddr::new(0); LOW_ORDERS]; 2],
@@ -1077,8 +1083,14 @@ impl<A: MemoryManagementArch> BuddyAllocator<A> {
             self.metadata_from_movable = self.metadata_from_movable.saturating_add(1);
         }
         // The page leaves the free pool for good: buddy metadata.
-        if self.tracked.get() {
-            memory_hooks::frames_allocated(base.data(), 1);
+        #[cfg(miri)]
+        if self.kmiri_tracked {
+            let ptr = (base.data() + A::PHYS_OFFSET) as *mut u8;
+            // SAFETY: This frame is now reserved for the allocator's metadata.
+            unsafe {
+                crate::arch::kern_miri_alloc_pages(base.data(), 1);
+                crate::arch::kern_miri_pool_born(ptr, A::PAGE_SIZE, A::PAGE_SIZE);
+            }
         }
         core::ptr::write_bytes(
             A::phys_2_virt(base).unwrap().as_ptr::<u8>(),
@@ -1689,7 +1701,8 @@ pub(crate) fn deterministic_buddy_selftest() -> (bool, bool, bool, bool, bool) {
             BuddyAllocator::<MMArch>::write_page(*area, PageList::new(0, PhysAddr::new(0)));
         }
         BuddyAllocator {
-            tracked: Tracked::NO,
+            #[cfg(miri)]
+            kmiri_tracked: false,
             dma32_free_area,
             normal_free_area,
             movable_free_area: [[PhysAddr::new(0); LOW_ORDERS]; 2],
@@ -2125,8 +2138,17 @@ impl<A: MemoryManagementArch> FrameAllocator for BuddyAllocator<A> {
         }
         let order = (order + MIN_ORDER) as u8;
         // debug!("free: base={:?}, count={:?}", base, count);
-        if self.tracked.get() {
-            memory_hooks::frames_freed(base.data(), 1 << (order as usize - MIN_ORDER));
+        #[cfg(miri)]
+        if self.kmiri_tracked {
+            // The buddy releases the rounded range, which can also be part of a block.
+            let pages = 1 << (order as usize - MIN_ORDER);
+            let ptr = (base.data() + A::PHYS_OFFSET) as *mut u8;
+            // SAFETY: The caller gives back frames that it owns and no longer
+            // uses. The block must end before the backing frames go back.
+            unsafe {
+                crate::arch::kern_miri_pool_died(ptr, pages * A::PAGE_SIZE);
+                crate::arch::kern_miri_dealloc_pages(base.data(), pages);
+            }
         }
         self.buddy_free(base, order);
     }
@@ -2197,7 +2219,8 @@ pub(crate) fn with_fragmented_buffer_arena(
         }
     }
     let mut allocator = BuddyAllocator::<MMArch> {
-        tracked: Tracked::NO,
+        #[cfg(miri)]
+        kmiri_tracked: false,
         dma32_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
         normal_free_area: [PhysAddr::new(0); BUDDY_ORDER_COUNT],
         movable_free_area: [[PhysAddr::new(0); LOW_ORDERS]; 2],
