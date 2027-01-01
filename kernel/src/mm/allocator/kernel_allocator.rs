@@ -3,7 +3,7 @@ use klog_types::{AllocLogItem, LogSource};
 use crate::{
     arch::mm::LockedFrameAllocator,
     debug::klog::mm::mm_debug_log,
-    mm::{memory_hooks, MMArch, MemoryManagementArch, VirtAddr},
+    mm::{MMArch, MemoryManagementArch, VirtAddr},
 };
 
 use core::{
@@ -120,7 +120,17 @@ impl KernelAllocator {
                 .unwrap_or_default()
         } else {
             let pointer = slab::allocate(layout, no_retry);
-            memory_hooks::object_allocated(pointer, layout.size(), layout.align())
+            // KMiri bookkeeping: the block the slab handed out is an object.
+            #[cfg(miri)]
+            let pointer = if pointer.is_null() {
+                pointer
+            } else {
+                // SAFETY: Use the pointer returned for the new owner of the slot.
+                unsafe {
+                    crate::arch::kern_miri_object_born(pointer, layout.size(), layout.align())
+                }
+            };
+            pointer
         };
         if zeroed && !pointer.is_null() {
             core::ptr::write_bytes(pointer, 0, layout.size());
@@ -199,7 +209,14 @@ impl LocalAlloc for KernelAllocator {
         if allocator_select_condition(layout) {
             self.dealloc_large(ptr, layout)
         } else {
-            let ptr = memory_hooks::object_freed(ptr, Some((layout.size(), layout.align())));
+            // KMiri bookkeeping: the object goes back to the slab.
+            #[cfg(miri)]
+            let ptr = if ptr.is_null() {
+                ptr
+            } else {
+                // SAFETY: Use the pointer returned for the new owner of the slot.
+                unsafe { crate::arch::kern_miri_object_died(ptr, layout.size(), layout.align()) }
+            };
             let mut guard = SLABALLOCATOR.lock_irqsave();
             if let Some(ref mut slab) = *guard {
                 slab.deallocate(ptr, layout).unwrap()

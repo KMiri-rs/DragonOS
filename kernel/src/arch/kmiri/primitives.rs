@@ -4,8 +4,8 @@
 //! tables, contexts, one timer per CPU, inter-processor interrupts, numbered
 //! device interrupt lines and virtio-mmio devices. Everything in this
 //! directory is written on these functions; the names say what they do on
-//! that machine. The primitives by which KMiri learns what memory is used for
-//! are in `memory_hooks.rs`.
+//! that machine. The frame, block, object and DMA primitives are called
+//! directly by the allocators and the virtio HAL.
 
 /// Where a user program goes on. The kernel sets it, and `user_step` moves it on.
 #[repr(C)]
@@ -74,6 +74,16 @@ extern "Rust" {
 
     // Output and the end.
     fn kern_miri_power_off(code: u32) -> !;
+
+    // Memory handed out by the kernel or shared with a device.
+    pub(crate) fn kern_miri_alloc_pages(paddr: usize, page_count: usize);
+    pub(crate) fn kern_miri_dealloc_pages(paddr: usize, page_count: usize);
+    pub(crate) fn kern_miri_pool_born(ptr: *mut u8, size: usize, align: usize);
+    pub(crate) fn kern_miri_pool_died(ptr: *mut u8, size: usize);
+    pub(crate) fn kern_miri_object_born(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
+    pub(crate) fn kern_miri_object_died(ptr: *mut u8, size: usize, align: usize) -> *mut u8;
+    pub(crate) fn kern_miri_dma_map(daddr: usize, ptr: *mut u8, len: usize, dir: usize);
+    pub(crate) fn kern_miri_dma_unmap(daddr: usize, len: usize);
 
     // Page tables and accesses that may fault.
     pub(super) fn kern_miri_set_root_page_table(paddr: usize);

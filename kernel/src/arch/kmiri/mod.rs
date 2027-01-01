@@ -7,9 +7,9 @@
 //! for each CPU, inter-processor interrupts, numbered interrupt lines and
 //! virtio-mmio devices.
 //!
-//! What the kernel's own code does is not here: its allocators, scheduler and
-//! page table code run as they are. The allocators and the virtio driver call
-//! hooks ([`memory_hooks`]), by which KMiri checks the accesses to memory.
+//! The kernel runs its own allocators, scheduler and page table code.
+//! The allocators and the virtio HAL call the memory primitives directly
+//! when ownership changes.
 
 pub mod asm;
 pub mod cpu;
@@ -20,7 +20,6 @@ pub mod interrupt;
 pub mod ipc;
 pub mod kexec;
 pub mod kprobe;
-pub(crate) mod memory_hooks;
 pub mod mm;
 pub mod msi;
 mod pci;
@@ -45,9 +44,11 @@ pub use self::{
     x86_64_names::driver,
 };
 
-/// The console and the stop of a CPU, for the kernel code that has a branch for
-/// each architecture.
-pub(crate) use self::primitives::{console_write, cpu_stop};
+pub(crate) use self::primitives::{
+    console_write, cpu_stop, kern_miri_alloc_pages, kern_miri_dealloc_pages, kern_miri_dma_map,
+    kern_miri_dma_unmap, kern_miri_object_born, kern_miri_object_died, kern_miri_pool_born,
+    kern_miri_pool_died,
+};
 
 pub fn panic_pre_work() {}
 pub fn panic_post_work() {}

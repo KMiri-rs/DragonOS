@@ -7,7 +7,6 @@ use crate::mm::{
     allocator::page_frame::{PhysPageFrame, PhysPageFrameIter},
     init::{mm_init_status, MMInitStatus},
     memblock::mem_block_manager,
-    memory_hooks,
     no_init::pseudo_map_phys,
     page::PageMapper,
     MemoryManagementArch, PageTableKind, PhysAddr, PhysMemoryArea,
@@ -138,7 +137,17 @@ impl<MMA: MemoryManagementArch> FrameAllocator for BumpAllocator<MMA> {
                 self.offset = offset + count.data() * MMA::PAGE_SIZE;
 
                 let r = (PhysAddr(res_page_phys), count);
-                memory_hooks::frames_allocated(r.0.data(), r.1.data());
+                #[cfg(miri)]
+                // SAFETY: The entire range was reserved above, before the first access.
+                unsafe {
+                    let ptr = (res_page_phys + MMA::PHYS_OFFSET) as *mut u8;
+                    crate::arch::kern_miri_alloc_pages(res_page_phys, count.data());
+                    crate::arch::kern_miri_pool_born(
+                        ptr,
+                        count.data() * MMA::PAGE_SIZE,
+                        MMA::PAGE_SIZE,
+                    );
+                }
                 self.ensure_early_mapping(r.0, r.1);
                 return Some(r);
             }
